@@ -72,7 +72,8 @@ test('parcours complet', async () => {
   const dash = await as(seller).get('/api/me/shop');
   assert.equal(dash.body.subscription.kind, 'trial');
   const days = (new Date(dash.body.subscription.ends_at) - Date.now()) / 864e5;
-  assert.ok(days > 13.9 && days <= 14);
+  // 1 minute de tolérance : l’horloge de la base peut être légèrement en avance sur celle du test
+  assert.ok(days > 13.9 && days <= 14 + 1 / 1440, `essai de ${days} jours`);
   assert.equal((await as(seller).get('/api/me')).body.credits, 500, 'crédits SM-IA offerts pendant l’essai');
 
   // Annonce
