@@ -12,15 +12,19 @@ import { triggerChatbot } from '../lib/smia.js';
 import { listingUpload, kycUpload, removeFile } from '../lib/upload.js';
 import { optimize } from '../lib/images.js';
 import { idempotent } from '../lib/idempotency.js';
+import { montant } from '../lib/pays.js';
+import { traduire } from '../lib/langue.js';
 
 const r = Router();
 r.use(['/conversations', '/orders', '/reviews', '/members', '/reports', '/report-evidence'], requireVerified);
-const fcfa = (n) => n.toLocaleString('fr-FR').replace(/ |\s/g, ' ') + ' FCFA';
 const PAY = { wave: 'Wave', orange_money: 'Orange Money', cash: 'espèces' };
 
-async function visibleListing(t, id) {
+// Messages écrits par l'application (commandes, étapes) : lus dans la langue du membre. Ceux des membres ne changent pas.
+const lire = (req, m) => (m.sender_id === null || m.kind === 'order' || m.kind === 'system' ? { ...m, body: traduire(m.body, req.langue) } : m);
+
+async function visibleListing(t, id, pays) {
   const l = await t.one(
-    `SELECT l.*, sh.owner_id, coalesce(${PROMO}, l.price_fcfa) unit_price FROM listings l JOIN shops sh ON sh.id = l.shop_id WHERE l.id = $1 AND ${VISIBLE}`, [id]);
+    `SELECT l.*, sh.owner_id, coalesce(${PROMO}, l.price_fcfa) unit_price FROM listings l JOIN shops sh ON sh.id = l.shop_id WHERE l.id = $1 AND l.country = $2 AND ${VISIBLE}`, [id, pays.code]);
   if (!l) throw notFound('Annonce introuvable ou indisponible.');
   return l;
 }
@@ -47,22 +51,24 @@ async function myConversation(id, userId) {
 
 // ---------- Tsena Chat ----------
 r.get('/conversations', async (req, res) => {
-  res.json({ items: await db.many(
+  const items = await db.many(
     `SELECT c.id, c.last_message_at, (c.seller_id = $1) as i_am_seller,
        l.id listing_id, l.title listing_title, l.price_fcfa,
        (SELECT url FROM listing_photos p WHERE p.listing_id = l.id ORDER BY position LIMIT 1) photo,
        CASE WHEN c.seller_id = $1 THEN bu.first_name || ' ' || left(bu.last_name, 1) || '.' ELSE sh.name END other_name,
        (SELECT body FROM messages m WHERE m.conversation_id = c.id ORDER BY created_at DESC LIMIT 1) last_body,
+       (SELECT kind FROM messages m WHERE m.conversation_id = c.id ORDER BY created_at DESC LIMIT 1) last_kind,
        (SELECT count(*)::int FROM messages m WHERE m.conversation_id = c.id AND m.sender_id IS DISTINCT FROM $1 AND m.read_at IS NULL) unread
      FROM conversations c JOIN users bu ON bu.id = c.buyer_id
      LEFT JOIN listings l ON l.id = c.listing_id LEFT JOIN shops sh ON sh.owner_id = c.seller_id
-     WHERE c.buyer_id = $1 OR c.seller_id = $1 ORDER BY c.last_message_at DESC LIMIT 100`, [req.user.id]) });
+     WHERE c.buyer_id = $1 OR c.seller_id = $1 ORDER BY c.last_message_at DESC LIMIT 100`, [req.user.id]);
+  res.json({ items: items.map((x) => ({ ...x, last_body: lire(req, { kind: x.last_kind, body: x.last_body }).body })) });
 });
 
 r.post('/conversations', async (req, res) => {
   const b = z.object({ listingId: z.uuid(), body: z.string().trim().min(1).max(2000) }).parse(req.body);
   const conv = await db.tx(async (t) => {
-    const l = await visibleListing(t, b.listingId);
+    const l = await visibleListing(t, b.listingId, req.pays);
     const c = await getOrCreateConversation(t, l, req.user.id);
     await postMessage(t, c.id, req.user.id, b.body);
     await notify(l.owner_id, 'message', 'Nouveau Message Tsena Chat', b.body.slice(0, 120), `/messages/${c.id}`, t);
@@ -87,7 +93,7 @@ r.get('/conversations/:id', async (req, res) => {
      WHERE c.id = $1`, [c.id]);
   const orders = await db.many('SELECT id, ref, status, total_fcfa, pay_method, delivery_mode, meeting_place, meeting_at FROM orders WHERE conversation_id = $1 ORDER BY created_at DESC', [c.id]);
   const smia = await db.one(`SELECT (s.enabled AND s.chatbot_enabled) AS active FROM ai_settings s WHERE s.user_id = $1`, [c.seller_id]);
-  res.json({ conversation: { ...c, ...meta, iAmSeller: c.seller_id === req.user.id, smiaActive: !!smia?.active }, messages, orders });
+  res.json({ conversation: { ...c, ...meta, iAmSeller: c.seller_id === req.user.id, smiaActive: !!smia?.active }, messages: messages.map((m) => lire(req, m)), orders });
 });
 
 r.post('/conversations/:id/messages', idempotent('message'), async (req, res) => {
@@ -129,7 +135,7 @@ r.post('/orders', idempotent('order'), async (req, res) => {
     note: z.string().trim().max(500).optional(),
   }).parse(req.body);
   const order = await db.tx(async (t) => {
-    const l = await visibleListing(t, b.listingId);
+    const l = await visibleListing(t, b.listingId, req.pays);
     if (!l.pay_methods.includes(b.payMethod)) throw bad('Ce moyen de paiement n’est pas accepté par le commerçant.', 'pay_method');
     if (!l.delivery.includes(b.deliveryMode)) throw bad('Ce mode de remise n’est pas proposé.', 'delivery');
     if (b.quantity > l.stock) throw bad('Quantité supérieure au stock disponible.', 'stock');
@@ -139,7 +145,7 @@ r.post('/orders', idempotent('order'), async (req, res) => {
        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) RETURNING *`,
       [l.id, c.id, req.user.id, l.owner_id, l.title, l.unit_price, b.quantity, l.unit_price * b.quantity, b.deliveryMode, b.payMethod, b.note || null]);
     await postMessage(t, c.id, req.user.id,
-      `Commande ${o.ref} : ${b.quantity} × ${l.title}, total ${fcfa(o.total_fcfa)}, paiement prévu par ${PAY[b.payMethod]}.${b.note ? ' ' + b.note : ''}`, 'order', o.id);
+      `Commande ${o.ref} : ${b.quantity} × ${l.title}, total ${montant(o.total_fcfa, req.pays)}, paiement prévu par ${PAY[b.payMethod]}.${b.note ? ' ' + b.note : ''}`, 'order', o.id);
     await notify(l.owner_id, 'order', 'Nouvelle Commande', `${o.ref} : ${l.title}`, `/ma-boutique/commandes`, t);
     return o;
   });
@@ -176,7 +182,7 @@ r.get('/orders/:id', async (req, res) => {
   const rv = await db.many(`SELECT r.author_id, r.rating, r.tags, r.comment, r.created_at, ${opened('r')} opened FROM reviews r WHERE r.order_id = $1`, [o.id]);
   const show = (x) => x && { rating: x.rating, tags: x.tags, comment: x.comment, created_at: x.created_at };
   const theirs = rv.find((x) => x.author_id !== req.user.id);
-  res.json({ order: o, events, role: o.seller_id === req.user.id ? 'seller' : 'buyer',
+  res.json({ order: o, events: events.map((m) => lire(req, m)), role: o.seller_id === req.user.id ? 'seller' : 'buyer',
     // Avis de l'autre membre : sa présence est annoncée, son contenu reste fermé tant que l'avis n'est pas ouvert
     myReview: show(rv.find((x) => x.author_id === req.user.id)) || null,
     theirReview: theirs ? (theirs.opened ? show(theirs) : { locked: true }) : null });
@@ -210,7 +216,7 @@ r.post('/orders/:id/status', async (req, res) => {
       await t.query(`UPDATE listings SET stock = greatest(stock - $2, 0), status = CASE WHEN stock - $2 <= 0 THEN 'sold' ELSE status END WHERE id = $1`, [o.listing_id, o.quantity]);
     }
     if (o.conversation_id) {
-      const extra = b.status === 'scheduled' ? ` Lieu : ${b.meetingPlace}${b.meetingAt ? ', le ' + b.meetingAt.toLocaleString('fr-FR', { timeZone: 'Africa/Dakar' }) : ''}.` : '';
+      const extra = b.status === 'scheduled' ? ` Lieu : ${b.meetingPlace}${b.meetingAt ? ', ' + b.meetingAt.toLocaleString('fr-FR', { timeZone: req.pays.timezone }) : ''}.` : '';
       await postMessage(t, o.conversation_id, null, `Commande ${o.ref} ${LABEL[b.status]}.${extra}`, 'system', o.id);
     }
     const other = me === 'seller' ? o.buyer_id : o.seller_id;
@@ -271,9 +277,9 @@ r.get('/members/:id', async (req, res) => {
 });
 
 // ---------- Signalements (pas de remboursement par la plateforme) ----------
-async function reportedUser(type, id) {
-  if (type === 'user') return id;
-  if (type === 'listing') return (await db.one('SELECT sh.owner_id FROM listings l JOIN shops sh ON sh.id = l.shop_id WHERE l.id = $1', [id]))?.owner_id;
+async function reportedUser(type, id, pays) {
+  if (type === 'user') return (await db.one('SELECT id FROM users WHERE id = $1 AND country = $2', [id, pays]))?.id;
+  if (type === 'listing') return (await db.one('SELECT sh.owner_id FROM listings l JOIN shops sh ON sh.id = l.shop_id WHERE l.id = $1 AND l.country = $2', [id, pays]))?.owner_id;
   return null;
 }
 r.post('/reports', async (req, res) => {
@@ -282,7 +288,8 @@ r.post('/reports', async (req, res) => {
     reason: z.enum(['not_received', 'not_as_described', 'scam', 'prohibited', 'behaviour', 'other']),
     details: z.string().trim().max(2000).optional(),
   }).parse(req.body);
-  let reported = await reportedUser(b.targetType, b.targetId);
+  let reported = await reportedUser(b.targetType, b.targetId, req.pays.code);
+  if (!reported && b.targetType !== 'order') throw notFound();
   if (b.targetType === 'order') {
     const o = await db.one('SELECT buyer_id, seller_id FROM orders WHERE id = $1 AND (buyer_id = $2 OR seller_id = $2)', [b.targetId, req.user.id]);
     if (!o) throw notFound('Commande introuvable.');

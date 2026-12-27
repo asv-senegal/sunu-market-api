@@ -13,17 +13,18 @@ await db.tx(async (t) => {
   for (const [i, c] of taxonomy.entries()) {
     const slug = slugify(c.name);
     const cat = await t.one(
-      `INSERT INTO categories (slug, name, icon, position, is_shops) VALUES ($1,$2,$3,$4,$5)
-       ON CONFLICT (slug) DO UPDATE SET name = EXCLUDED.name, icon = EXCLUDED.icon, position = EXCLUDED.position, is_shops = EXCLUDED.is_shops
+      `INSERT INTO categories (slug, name, icon, position, is_shops, name_en) VALUES ($1,$2,$3,$4,$5,$6)
+       ON CONFLICT (slug) DO UPDATE SET name = EXCLUDED.name, icon = EXCLUDED.icon, position = EXCLUDED.position, is_shops = EXCLUDED.is_shops, name_en = EXCLUDED.name_en
        RETURNING id`,
-      [slug, c.name, c.icon, i, slug === 'boutiques'],
+      [slug, c.name, c.icon, i, slug === 'boutiques', c.name_en],
     );
     for (const [j, s] of c.subs.entries()) {
-      const items = s.items.replace(/\s*\[[^\]]*\]/g, '').split(/,\s*/).map((x) => x.trim()).filter(Boolean);
+      const list = (v) => v.replace(/\s*\[[^\]]*\]/g, '').split(/,\s*/).map((x) => x.trim()).filter(Boolean);
       await t.query(
-        `INSERT INTO subcategories (category_id, slug, name, items, source, position) VALUES ($1,$2,$3,$4,$5,$6)
-         ON CONFLICT (category_id, slug) DO UPDATE SET name = EXCLUDED.name, items = EXCLUDED.items, source = EXCLUDED.source, position = EXCLUDED.position`,
-        [cat.id, slugify(s.name), s.name, items, s.src, j],
+        `INSERT INTO subcategories (category_id, slug, name, items, source, position, name_en, items_en) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)
+         ON CONFLICT (category_id, slug) DO UPDATE SET name = EXCLUDED.name, items = EXCLUDED.items, source = EXCLUDED.source, position = EXCLUDED.position,
+           name_en = EXCLUDED.name_en, items_en = EXCLUDED.items_en`,
+        [cat.id, slugify(s.name), s.name, list(s.items), s.src, j, s.name_en, list(s.items_en)],
       );
     }
   }

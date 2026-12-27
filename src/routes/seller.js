@@ -17,7 +17,7 @@ import { forbidden, HttpError } from '../lib/http.js';
 const r = Router();
 r.use(['/shop', '/subscription', '/promotions'], requireVerified);
 
-import { setting } from '../lib/settings.js';
+import { devise, settingOf } from '../lib/pays.js';
 import { idempotent } from '../lib/idempotency.js';
 
 // Créer sa boutique : démarre l'essai gratuit (14 jours, paramétrable)
@@ -28,13 +28,13 @@ r.post('/shop', async (req, res) => {
   }).parse(req.body);
   if (await db.one('SELECT 1 FROM shops WHERE owner_id = $1', [req.user.id])) throw bad('Vous avez déjà une boutique.', 'shop_exists');
   let slug = slugify(b.name) || 'boutique';
-  if (await db.one('SELECT 1 FROM shops WHERE slug = $1', [slug])) slug += '-' + Math.random().toString(36).slice(2, 6);
-  const trialDays = Number(await setting('trial_days')) || 14;
+  if (await db.one('SELECT 1 FROM shops WHERE slug = $1 AND country = $2', [slug, req.pays.code])) slug += '-' + Math.random().toString(36).slice(2, 6);
+  const trialDays = Number(await settingOf('trial_days', req.pays)) || 14;
   const shop = await db.tx(async (t) => {
-    const s = await t.one(`INSERT INTO shops (owner_id, slug, name, description, quarter, universe) VALUES ($1,$2,$3,$4,$5,$6) RETURNING *`,
-      [req.user.id, slug, b.name, b.description || null, b.quarter || req.user.quarter, b.universe || null]);
+    const s = await t.one(`INSERT INTO shops (owner_id, slug, name, description, quarter, universe, city, pay_methods) VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING *`,
+      [req.user.id, slug, b.name, b.description || null, b.quarter || req.user.quarter, b.universe || null, req.user.city, req.pays.pay_methods]);
     await t.query(`INSERT INTO subscriptions (shop_id, kind, amount_fcfa, starts_at, ends_at) VALUES ($1,'trial',0,now(), now() + make_interval(days => $2))`, [s.id, trialDays]);
-    const pr = await pricing();
+    const pr = await pricing(req.pays);
     if (pr.trialCredits > 0) await move(t, req.user.id, pr.trialCredits, 'grant_trial', { note: 'Crédits Tsena IA offerts pendant l’essai' });
     await audit(req.user.id, 'shop.created', `shop:${s.id}`, { trialDays, trialCredits: pr.trialCredits }, t);
     await notify(req.user.id, 'trial', 'Votre Essai Gratuit Commence', `Vous avez ${trialDays} jours pour essayer votre boutique.`, '/ma-boutique/abonnement', t);
@@ -63,7 +63,7 @@ r.get('/shop', async (req, res) => {
        (SELECT count(*)::int FROM orders WHERE seller_id = $1 AND created_at BETWEEN now() - 2 * $3::interval AND now() - $3::interval) orders_prev,
        (SELECT count(*)::int FROM orders WHERE seller_id = $1 AND status IN ('new','accepted','scheduled')) open_orders,
        (SELECT count(*)::int FROM orders WHERE seller_id = $1 AND status = 'new') new_orders,
-       (SELECT count(*)::int FROM orders WHERE seller_id = $1 AND status = 'scheduled' AND (meeting_at AT TIME ZONE 'Africa/Dakar')::date = (now() AT TIME ZONE 'Africa/Dakar')::date) meetings_today,
+       (SELECT count(*)::int FROM orders WHERE seller_id = $1 AND status = 'scheduled' AND (meeting_at AT TIME ZONE '${req.pays.timezone}')::date = (now() AT TIME ZONE '${req.pays.timezone}')::date) meetings_today,
        (SELECT coalesce(sum(views),0)::int FROM listings WHERE shop_id = $2) views,
        (SELECT count(*)::int FROM listings WHERE shop_id = $2 AND status = 'active') active_listings,
        (SELECT count(*)::int FROM listings WHERE shop_id = $2 AND status = 'active' AND stock <= 3) low_stock,
@@ -83,14 +83,14 @@ r.get('/shop', async (req, res) => {
   const trunc = monthly ? 'month' : 'day';
   const n = monthly ? 11 : range - 1;
   const series = await db.many(
-    `WITH d AS (SELECT generate_series(date_trunc('${trunc}', now() AT TIME ZONE 'Africa/Dakar') - ($3 || ' ${monthly ? 'months' : 'days'}')::interval,
-                                       date_trunc('${trunc}', now() AT TIME ZONE 'Africa/Dakar'), interval '${step}') AS d)
+    `WITH d AS (SELECT generate_series(date_trunc('${trunc}', now() AT TIME ZONE '${req.pays.timezone}') - ($3 || ' ${monthly ? 'months' : 'days'}')::interval,
+                                       date_trunc('${trunc}', now() AT TIME ZONE '${req.pays.timezone}'), interval '${step}') AS d)
      SELECT to_char(d, 'YYYY-MM-DD') AS day,
        (SELECT coalesce(sum(total_fcfa),0)::int FROM orders o WHERE o.seller_id = $1 AND o.status = 'completed'
-          AND date_trunc('${trunc}', o.updated_at AT TIME ZONE 'Africa/Dakar') = d) sales,
+          AND date_trunc('${trunc}', o.updated_at AT TIME ZONE '${req.pays.timezone}') = d) sales,
        (SELECT coalesce(sum(total_fcfa),0)::int FROM orders o WHERE o.seller_id = $1 AND o.status = 'completed'
-          AND date_trunc('${trunc}', o.updated_at AT TIME ZONE 'Africa/Dakar') = d - $2::interval) prev,
-       (SELECT count(*)::int FROM orders o WHERE o.seller_id = $1 AND date_trunc('${trunc}', o.created_at AT TIME ZONE 'Africa/Dakar') = d) orders
+          AND date_trunc('${trunc}', o.updated_at AT TIME ZONE '${req.pays.timezone}') = d - $2::interval) prev,
+       (SELECT count(*)::int FROM orders o WHERE o.seller_id = $1 AND date_trunc('${trunc}', o.created_at AT TIME ZONE '${req.pays.timezone}') = d) orders
      FROM d ORDER BY d`, [req.user.id, monthly ? '12 months' : iv, String(n)]);
   const top = await db.many(
     `SELECT l.id, l.title, l.price_fcfa, l.views, (SELECT count(*)::int FROM orders o WHERE o.listing_id = l.id AND o.status = 'completed') sold,
@@ -137,8 +137,8 @@ r.patch('/shop', async (req, res) => {
 r.get('/shop/listings', async (req, res) => {
   const shop = await myShop(req.user.id);
   res.json({ items: await db.many(
-    `SELECT l.id, l.title, l.price_fcfa, l.stock, l.status, l.views, l.created_at, (l.featured_until > now()) featured, l.featured_until,
-       s.name sub, c.name category, (SELECT url FROM listing_photos p WHERE p.listing_id = l.id ORDER BY position LIMIT 1) photo
+    `SELECT l.id, l.title, l.price_fcfa, l.price_to_confirm, l.stock, l.status, l.views, l.created_at, (l.featured_until > now()) featured, l.featured_until,
+       s.name sub, coalesce(s.name_en, s.name) sub_en, c.name category, coalesce(c.name_en, c.name) category_en, (SELECT url FROM listing_photos p WHERE p.listing_id = l.id ORDER BY position LIMIT 1) photo
      FROM listings l JOIN subcategories s ON s.id = l.subcategory_id JOIN categories c ON c.id = s.category_id
      WHERE l.shop_id = $1 AND l.status <> 'removed' ORDER BY l.created_at DESC`, [shop.id]),
     pendingSuggestions: await db.many(`SELECT id, listing_id, summary, payload, created_at FROM ai_actions WHERE user_id = $1 AND kind = 'listing_update' AND status = 'pending' ORDER BY created_at DESC`, [req.user.id]) });
@@ -148,8 +148,8 @@ r.get('/shop/listings', async (req, res) => {
 r.get('/subscription', async (req, res) => {
   const shop = await myShop(req.user.id);
   res.json({
-    price: Number(await setting('subscription_annual_fcfa')),
-    credits: (await pricing()).subscriptionCredits,
+    price: Number(await settingOf('subscription_annual_fcfa', req.pays)),
+    credits: (await pricing(req.pays)).subscriptionCredits,
     current: await currentSubscription(db, shop.id),
     live: liveProviders(),
     history: await db.many('SELECT id, kind, amount_fcfa, starts_at, ends_at, status, pay_method, pay_ref, created_at FROM subscriptions WHERE shop_id = $1 ORDER BY created_at DESC', [shop.id]),
@@ -164,7 +164,7 @@ r.post('/subscription', idempotent('subscription'), async (req, res) => {
   const shop = await myShop(req.user.id);
   const b = payBody.parse(req.body); requireRef(b);
   if (await db.one(`SELECT 1 FROM payments WHERE shop_id = $1 AND purpose = 'subscription' AND status = 'pending' AND provider = 'manual'`, [shop.id])) throw bad('Un paiement est déjà en attente de confirmation.', 'pending_payment');
-  const price = Number(await setting('subscription_annual_fcfa'));
+  const price = Number(await settingOf('subscription_annual_fcfa', req.pays));
   const p = await createPayment({ userId: req.user.id, shopId: shop.id, purpose: 'subscription', amount: price, provider: b.payMethod, payRef: b.payRef });
   res.status(201).json({ payment: p });
 });
@@ -173,7 +173,7 @@ r.post('/subscription', idempotent('subscription'), async (req, res) => {
 const PRICE_KEY = { featured: 'featured_price_per_day_fcfa', campaign: 'campaign_price_per_day_fcfa', ad: 'ad_price_per_day_fcfa' };
 r.get('/promotions', async (req, res) => {
   const shop = await myShop(req.user.id);
-  const s = await Promise.all(Object.values(PRICE_KEY).map((k) => setting(k)));
+  const s = await Promise.all(Object.values(PRICE_KEY).map((k) => settingOf(k, req.pays)));
   res.json({
     prices: { featured: s[0], campaign: s[1], ad: s[2] }, live: liveProviders(),
     items: await db.many(
@@ -194,7 +194,7 @@ r.post('/promotions', listingUpload.single('image'), idempotent('promotion'), as
       payMethod: z.enum(['wave', 'orange_money']), payRef: z.string().trim().min(4).max(60).optional(),
     }).parse(req.body);
     requireRef(b);
-    const perDay = await setting(PRICE_KEY[b.kind]);
+    const perDay = await settingOf(PRICE_KEY[b.kind], req.pays);
     if (perDay == null) throw new HttpError(409, 'Le tarif de ce service n’est pas encore fixé par Tsena Market.', 'price_unset');
     if (b.kind === 'campaign' && (b.days < 3 || b.days > 14)) throw bad('Une campagne dure de 3 à 14 jours.', 'days');
     let listing = null;
@@ -222,10 +222,10 @@ r.post('/promotions', listingUpload.single('image'), idempotent('promotion'), as
 // Export des commandes reçues (CSV, séparateur point-virgule pour Excel en français)
 r.get('/shop/orders.csv', async (req, res) => {
   const rows = await db.many(
-    `SELECT o.ref, to_char(o.created_at AT TIME ZONE 'Africa/Dakar', 'DD/MM/YYYY HH24:MI') date, o.title_snapshot, o.quantity, o.total_fcfa, o.pay_method, o.delivery_mode, o.status,
+    `SELECT o.ref, to_char(o.created_at AT TIME ZONE '${req.pays.timezone}', 'DD/MM/YYYY HH24:MI') date, o.title_snapshot, o.quantity, o.total_fcfa, o.pay_method, o.delivery_mode, o.status,
        u.first_name || ' ' || left(u.last_name,1) || '.' acheteur FROM orders o JOIN users u ON u.id = o.buyer_id WHERE o.seller_id = $1 ORDER BY o.created_at DESC`, [req.user.id]);
   const esc = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
-  const csv = ['Référence;Date;Article;Quantité;Total FCFA;Paiement;Remise;État;Acheteur', ...rows.map((r) => [r.ref, r.date, r.title_snapshot, r.quantity, r.total_fcfa, r.pay_method, r.delivery_mode, r.status, r.acheteur].map(esc).join(';'))].join('\r\n');
+  const csv = [`Référence;Date;Article;Quantité;Total ${devise(req.pays)};Paiement;Remise;État;Acheteur`, ...rows.map((r) => [r.ref, r.date, r.title_snapshot, r.quantity, r.total_fcfa, r.pay_method, r.delivery_mode, r.status, r.acheteur].map(esc).join(';'))].join('\r\n');
   res.set({ 'Content-Type': 'text/csv; charset=utf-8', 'Content-Disposition': 'attachment; filename="commandes-tsena-market.csv"' }).send('\ufeff' + csv);
 });
 

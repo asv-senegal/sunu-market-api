@@ -3,6 +3,7 @@ import { Router } from 'express';
 import { db } from '../db.js';
 import { notFound } from '../lib/http.js';
 import { requireAuth } from '../lib/auth.js';
+import { traduire } from '../lib/langue.js';
 import { refreshPayment, markPaid, waveVerify, purposeLabel } from '../lib/payments.js';
 
 const r = Router();
@@ -11,7 +12,7 @@ r.get('/:ref', requireAuth, async (req, res) => {
   let p = await db.one('SELECT * FROM payments WHERE ref = $1 AND user_id = $2', [req.params.ref, req.user.id]);
   if (!p) throw notFound('Paiement introuvable.');
   p = await refreshPayment(p).catch(() => p);
-  res.json({ payment: { ...p, label: purposeLabel(p.purpose) } });
+  res.json({ payment: { ...p, label: traduire(purposeLabel(p.purpose), req.langue) } });
 });
 
 export default r;

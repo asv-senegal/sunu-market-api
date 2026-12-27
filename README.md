@@ -26,9 +26,7 @@ npm run dev               # http://localhost:4000
 | `npm start` | Production |
 | `npm test` | 16 tests de bout en bout (base dédiée, voir `.env.test.example`) |
 | `npm run couverture` | Les mêmes tests, avec la part de code couverte ; échoue sous 80 % |
-| `npm run controle` | Cherche une clé, un mot de passe ou un ancien nom oublié dans le code |
-| `npm run controle` | Cherche une clé, un mot de passe ou un ancien nom oublié dans le code |
-| `npm run couverture` | Tests avec la part de code couverte ; échoue sous 80 % |
+| `npm run controle` | Cherche une clé, un mot de passe ou un ancien nom oublié, puis tout message sans version anglaise |
 | `npm run mock-ai` | Simulateur de l'API Anthropic seul (port 4100) |
 
 ## Règles métier
@@ -59,3 +57,11 @@ Mise en ligne automatique sur PlanetHoster N0C par GitHub Actions (tests, FTP, S
 - Les fichiers envoyés sont stockés dans `storage/` : en production, prévoir un disque persistant ou un stockage objet.
 - Webhooks : `POST /api/payments/webhooks/wave` et `POST /api/payments/webhooks/orange-money` (définir `API_PUBLIC_URL`).
 - Tâches de fond (`src/lib/jobs.js`, lancées avec le serveur) : rapprochement des paiements Wave et Orange Money restés en attente (contrôles espacés, 7 jours maximum) et rappels d'abonnement (7 jours avant, la veille, à l'expiration ; notification et SMS selon les préférences). Un verrou PostgreSQL évite les doublons entre serveurs ; `JOBS_DISABLED=1` les coupe sur un serveur.
+
+## Pays & langues
+
+- **Un marché étanche par pays.** Le site envoie `X-Pays` (SN, CI…) et `X-Langue` (fr, en). Pour un membre connecté, le pays vient toujours de son compte ; dans un autre pays il est simple visiteur, sans nom ni contact des vendeurs. La base refuse elle aussi de relier deux pays (clés composées de la migration 008). Contrôle : `test/pays.test.js`, un échec bloque la mise en ligne.
+- **Une personne, un compte par pays** (`persons`, `users.person_id`) : `/api/me/accounts` pour passer de l'un à l'autre, `/api/me/move` pour déménager.
+- **Ouvrir un pays** : administration, Pays & Langues. Le Sénégal est ouvert, les autres sont « bientôt ». Hors zone FCFA, le taux et tous les tarifs sont exigés. Les colonnes de montants gardent leur nom en `_fcfa` ; la monnaie est dans la colonne `currency`.
+- **Textes** : écrits en français dans le code, leur version anglaise est dans `src/i18n/en.json`.
+- Liste des pays : [world-countries](https://github.com/mledoze/countries), licence ODbL.

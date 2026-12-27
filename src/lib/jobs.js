@@ -6,12 +6,11 @@
 import { db } from '../db.js';
 import { notify } from './audit.js';
 import { refreshPayment } from './payments.js';
-import { setting } from './settings.js';
+import { country, montant, settingOf } from './pays.js';
 import { purgeIdempotencyKeys } from './idempotency.js';
 
 const DAY = 864e5;
-const fmt = (n) => Number(n).toLocaleString('fr-FR').replace(/[  ]/g, ' ');
-const dateFr = (d) => new Date(d).toLocaleDateString('fr-FR', { timeZone: 'Africa/Dakar', day: 'numeric', month: 'long', year: 'numeric' });
+const dateFr = (d, timeZone) => new Date(d).toLocaleDateString('fr-FR', { timeZone, day: 'numeric', month: 'long', year: 'numeric' });
 
 // Exécute fn seulement si aucun autre serveur ne tient le verrou de cette tâche
 async function exclusive(name, fn) {
@@ -61,22 +60,21 @@ const stageOf = (endsAt, at) => {
   return null;
 };
 
-function message(stage, kind, endsAt, price) {
+function message(stage, kind, endsAt, price, pays) {
   const what = kind === 'trial' ? 'votre essai gratuit' : 'votre abonnement annuel';
   const What = kind === 'trial' ? 'Votre Essai' : 'Votre Abonnement';
-  const offer = `l’abonnement annuel (${fmt(price)} FCFA)`;
-  if (stage === '7d') return [`${What} Se Termine Bientôt`, `${what[0].toUpperCase()}${what.slice(1)} se termine le ${dateFr(endsAt)}. ${kind === 'trial' ? `Activez ${offer}` : 'Renouvelez-le'} pour garder votre boutique en ligne.`];
+  const offer = `l’abonnement annuel (${montant(price, pays)})`;
+  if (stage === '7d') return [`${What} Se Termine Bientôt`, `${what[0].toUpperCase()}${what.slice(1)} se termine le ${dateFr(endsAt, pays.timezone)}. ${kind === 'trial' ? `Activez ${offer}` : 'Renouvelez-le'} pour garder votre boutique en ligne.`];
   if (stage === '1d') return [`${What} Se Termine Demain`, `${what[0].toUpperCase()}${what.slice(1)} se termine dans moins de 24 heures. ${kind === 'trial' ? `Activez ${offer}` : 'Renouvelez-le'} pour que vos annonces restent visibles.`];
-  return ['Votre Boutique Est Hors Ligne', `${what[0].toUpperCase()}${what.slice(1)} a pris fin le ${dateFr(endsAt)} : vos annonces sont masquées. Activez ${offer} pour les remettre en ligne.`];
+  return ['Votre Boutique Est Hors Ligne', `${what[0].toUpperCase()}${what.slice(1)} a pris fin le ${dateFr(endsAt, pays.timezone)} : vos annonces sont masquées. Activez ${offer} pour les remettre en ligne.`];
 }
 
 // Ne concerne que la dernière période de chaque boutique active, sans paiement d'abonnement en attente.
 // Si le serveur était arrêté, seule l'étape la plus récente est envoyée (pas de rattrapage en rafale).
 export async function sendSubscriptionReminders({ at = new Date() } = {}) {
   return exclusive('reminders', async (t) => {
-    const price = Number(await setting('subscription_annual_fcfa')) || 0;
     const subs = await t.many(
-      `SELECT s.id, s.kind, s.ends_at, sh.owner_id
+      `SELECT s.id, s.kind, s.ends_at, s.country, sh.owner_id
        FROM subscriptions s JOIN shops sh ON sh.id = s.shop_id
        WHERE s.status = 'active' AND sh.status = 'active'
          AND s.ends_at BETWEEN $1::timestamptz - interval '3 days' AND $1::timestamptz + interval '7 days'
@@ -89,7 +87,8 @@ export async function sendSubscriptionReminders({ at = new Date() } = {}) {
       const fresh = await t.one(
         `INSERT INTO subscription_reminders (subscription_id, stage) VALUES ($1,$2) ON CONFLICT DO NOTHING RETURNING stage`, [s.id, stage]);
       if (!fresh) continue;
-      const [title, body] = message(stage, s.kind, s.ends_at, price);
+      const pays = await country(s.country);
+      const [title, body] = message(stage, s.kind, s.ends_at, Number(await settingOf('subscription_annual_fcfa', pays)) || 0, pays);
       await notify(s.owner_id, 'subscription', title, body, '/ma-boutique/abonnement', t);
       out.sent++; out.byStage[stage] = (out.byStage[stage] || 0) + 1;
     }

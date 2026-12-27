@@ -8,6 +8,7 @@ import { errorHandler, notFound } from './lib/http.js';
 import { publicDir } from './lib/upload.js';
 import auth from './routes/auth.js';
 import me from './routes/me.js';
+import comptes from './routes/comptes.js';
 import catalog from './routes/catalog.js';
 import seller from './routes/seller.js';
 import social from './routes/social.js';
@@ -35,6 +36,7 @@ export function createApp() {
   api.use('/me/smia', smia);
   api.use('/payments', payments);
   api.use('/me', me);
+  api.use('/me', comptes);  // /me/accounts, /me/move
   api.use('/me', seller);   // /me/shop, /me/subscription
   api.use('/', catalog);    // /categories, /listings, /shops
   api.use('/admin', admin);

@@ -2,13 +2,31 @@ import jwt from 'jsonwebtoken';
 import { config } from '../config.js';
 import { db } from '../db.js';
 import { HttpError, forbidden } from './http.js';
+import { country, PAYS_DEPART } from './pays.js';
+import { langueDe } from './langue.js';
 
 // Session de 7 jours : au-delà, le membre se reconnecte
 export const SESSION_DAYS = 7;
 export const signToken = (user) => jwt.sign({ sub: user.id }, config.jwtSecret, { expiresIn: `${SESSION_DAYS}d`, algorithm: 'HS256' });
 
-// Lit le jeton « Authorization: Bearer … » et charge le membre
-export async function loadUser(req, _res, next) {
+// Pays de la demande. Première barrière : pour un membre connecté, c'est toujours celui de son compte.
+// Un visiteur choisit l'adresse (/sn, /ci) ; un membre qui ouvre l'adresse d'un autre pays devient simple visiteur
+// en lecture seule (req.ailleurs), sans nom ni contact des vendeurs.
+async function setCountry(req) {
+  const asked = await country(req.get('X-Pays'));
+  if (req.user && asked && asked.code !== req.user.country) { req.ailleurs = req.user; req.user = undefined; }
+  req.pays = req.user ? await country(req.user.country) : asked || await country(PAYS_DEPART);
+}
+
+// Lit le jeton « Authorization: Bearer … » et charge le membre, puis fixe la langue et le pays
+export async function loadUser(req, res, next) {
+  req.langue = langueDe(req.get('X-Langue'));
+  await readToken(req, res, async (err) => {
+    if (err) return next(err);
+    try { await setCountry(req); next(); } catch (e) { next(e); }
+  });
+}
+async function readToken(req, _res, next) {
   const h = req.headers.authorization || '';
   const token = h.startsWith('Bearer ') ? h.slice(7) : null;
   if (!token) return next();
@@ -20,16 +38,18 @@ export async function loadUser(req, _res, next) {
   // (par exemple une migration non appliquée, qui ferait échouer cette requête pour chaque membre).
   try {
     req.user = await db.one(
-      `SELECT id, first_name, last_name, phone, quarter, city, role, verification_status, status, last_seen_at, created_at, deletion_requested_at, password_changed_at FROM users WHERE id = $1`, [sub]);
+      `SELECT id, first_name, last_name, phone, quarter, city, country, language, person_id, role, verification_status, status, last_seen_at, created_at, deletion_requested_at, password_changed_at FROM users WHERE id = $1`, [sub]);
+    // Compte déménagé : l'ancien compte est fermé
+    if (req.user?.status === 'moved') { req.user = undefined; return next(); }
     // Mot de passe changé après l'ouverture de la session : les anciennes sessions sont fermées
     if (req.user?.password_changed_at && iat < Math.floor(new Date(req.user.password_changed_at).getTime() / 1000)) { req.user = undefined; return next(); }
     // Présence du commerçant (Tsena IA Commandes répond quand il est hors ligne)
     if (req.user && (!req.user.last_seen_at || Date.now() - new Date(req.user.last_seen_at).getTime() > 60_000)) {
       db.query('UPDATE users SET last_seen_at = now() WHERE id = $1', [sub]).catch(() => {});
     }
-    next();
+    return next();
   } catch (err) {
-    next(err); // erreur 500 journalisée par le gestionnaire d'erreurs, visible dans le journal de l'API
+    return next(err); // erreur 500 journalisée par le gestionnaire d'erreurs, visible dans le journal de l'API
   }
 }
 
@@ -62,6 +82,7 @@ export const requirePerm = (perm) => async (req, _res, next) => {
 
 export const publicUser = (u) => u && ({
   id: u.id, firstName: u.first_name, lastName: u.last_name, phone: u.phone, quarter: u.quarter, city: u.city,
+  country: u.country, language: u.language,
   role: u.role, verificationStatus: u.verification_status, status: u.status,
   createdAt: u.created_at, deletionRequestedAt: u.deletion_requested_at || null,
 });

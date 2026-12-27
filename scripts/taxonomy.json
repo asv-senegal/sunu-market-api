@@ -1,550 +1,748 @@
 [
  {
   "name": "Femmes",
+  "name_en": "Women",
   "icon": "shirt",
   "img": "print_dress",
   "subs": [
    {
     "name": "Vêtements",
+    "name_en": "Clothing",
     "src": "V",
-    "items": "Manteaux et vestes, pulls et sweats, blazers et tailleurs, robes, jupes, hauts et tee-shirts, pantalons, shorts, combinaisons, maillots de bain, lingerie, maternité, vêtements de sport"
+    "items": "Manteaux et vestes, pulls et sweats, blazers et tailleurs, robes, jupes, hauts et tee-shirts, pantalons, shorts, combinaisons, maillots de bain, lingerie, maternité, vêtements de sport",
+    "items_en": "Coats and jackets, jumpers and sweatshirts, blazers and suits, dresses, skirts, tops and T-shirts, trousers, shorts, jumpsuits, swimwear, lingerie, maternity, sportswear"
    },
    {
     "name": "Tenues Traditionnelles",
+    "name_en": "Traditional Wear",
     "src": "P",
-    "items": "Boubous, taille-basse, ensembles en wax, bazin, tenues de cérémonie, tenues de Tabaski et de Korité"
+    "items": "Boubous, taille-basse, ensembles en wax, bazin, tenues de cérémonie, tenues de Tabaski et de Korité",
+    "items_en": "Boubous, taille-basse outfits, wax print sets, bazin, ceremonial wear, Tabaski and Korité outfits"
    },
    {
     "name": "Chaussures",
+    "name_en": "Shoes",
     "src": "V",
-    "items": "Talons et escarpins, chaussures plates, ballerines, sandales, baskets, bottines, mules et sabots, tongs, chaussures de sport"
+    "items": "Talons et escarpins, chaussures plates, ballerines, sandales, baskets, bottines, mules et sabots, tongs, chaussures de sport",
+    "items_en": "Heels and pumps, flat shoes, ballet flats, sandals, trainers, ankle boots, mules and clogs, flip-flops, sports shoes"
    },
    {
     "name": "Sacs",
+    "name_en": "Bags",
     "src": "V",
-    "items": "Sacs à main, sacs à bandoulière, sacs à dos, sacs fourre-tout, pochettes, porte-monnaie, trousses à maquillage, sacs de voyage"
+    "items": "Sacs à main, sacs à bandoulière, sacs à dos, sacs fourre-tout, pochettes, porte-monnaie, trousses à maquillage, sacs de voyage",
+    "items_en": "Handbags, shoulder bags, backpacks, tote bags, clutches, purses, make-up bags, travel bags"
    },
    {
     "name": "Accessoires",
+    "name_en": "Accessories",
     "src": "V",
-    "items": "Bijoux, montres, ceintures, lunettes de soleil, écharpes et châles, foulards et turbans, chapeaux, accessoires pour cheveux"
+    "items": "Bijoux, montres, ceintures, lunettes de soleil, écharpes et châles, foulards et turbans, chapeaux, accessoires pour cheveux",
+    "items_en": "Jewellery, watches, belts, sunglasses, scarves and shawls, headscarves and turbans, hats, hair accessories"
    },
    {
     "name": "Beauté",
+    "name_en": "Beauty",
     "src": "V+J",
-    "items": "Maquillage, parfums, soins du visage, soins du corps, soins des cheveux, manucure et vernis, accessoires de beauté, coffrets"
+    "items": "Maquillage, parfums, soins du visage, soins du corps, soins des cheveux, manucure et vernis, accessoires de beauté, coffrets",
+    "items_en": "Make-up, perfumes, face care, body care, hair care, manicure and nail polish, beauty accessories, gift sets"
    },
    {
     "name": "Mèches & Perruques",
+    "name_en": "Hair Extensions & Wigs",
     "src": "J",
-    "items": "Mèches, perruques, extensions, accessoires de coiffure"
+    "items": "Mèches, perruques, extensions, accessoires de coiffure",
+    "items_en": "Hair weaves, wigs, extensions, hairdressing accessories"
    }
   ]
  },
  {
   "name": "Hommes",
+  "name_en": "Men",
   "icon": "user",
   "img": "man_phone",
   "subs": [
    {
     "name": "Vêtements",
+    "name_en": "Clothing",
     "src": "V",
-    "items": "Jeans, manteaux et vestes, hauts et tee-shirts, costumes et blazers, pulls et sweats, pantalons, shorts, sous-vêtements et chaussettes, maillots de bain, vêtements de sport, pyjamas"
+    "items": "Jeans, manteaux et vestes, hauts et tee-shirts, costumes et blazers, pulls et sweats, pantalons, shorts, sous-vêtements et chaussettes, maillots de bain, vêtements de sport, pyjamas",
+    "items_en": "Jeans, coats and jackets, tops and T-shirts, suits and blazers, jumpers and sweatshirts, trousers, shorts, underwear and socks, swimwear, sportswear, pyjamas"
    },
    {
     "name": "Tenues Traditionnelles",
+    "name_en": "Traditional Wear",
     "src": "P",
-    "items": "Grands boubous, caftans, ensembles trois pièces, tenues de cérémonie"
+    "items": "Grands boubous, caftans, ensembles trois pièces, tenues de cérémonie",
+    "items_en": "Grand boubous, kaftans, three-piece sets, ceremonial wear"
    },
    {
     "name": "Chaussures",
+    "name_en": "Shoes",
     "src": "V",
-    "items": "Mocassins et chaussures bateau, chaussures habillées, baskets, chaussures de sport, sandales, babouches, tongs, bottes"
+    "items": "Mocassins et chaussures bateau, chaussures habillées, baskets, chaussures de sport, sandales, babouches, tongs, bottes",
+    "items_en": "Loafers and boat shoes, dress shoes, trainers, sports shoes, sandals, babouches, flip-flops, boots"
    },
    {
     "name": "Accessoires",
+    "name_en": "Accessories",
     "src": "V",
-    "items": "Cravates et pochettes, sacs et sacoches, bijoux, ceintures, montres, lunettes de soleil, chapeaux et casquettes"
+    "items": "Cravates et pochettes, sacs et sacoches, bijoux, ceintures, montres, lunettes de soleil, chapeaux et casquettes",
+    "items_en": "Ties and pocket squares, bags and satchels, jewellery, belts, watches, sunglasses, hats and caps"
    },
    {
     "name": "Soins",
+    "name_en": "Grooming",
     "src": "V+J",
-    "items": "Soins du visage, soins des cheveux et de la barbe, soins du corps, parfums, rasage et épilation, coffrets"
+    "items": "Soins du visage, soins des cheveux et de la barbe, soins du corps, parfums, rasage et épilation, coffrets",
+    "items_en": "Face care, hair and beard care, body care, perfumes, shaving and hair removal, gift sets"
    }
   ]
  },
  {
   "name": "Enfants",
+  "name_en": "Children",
   "icon": "baby",
   "img": "kids_clothes",
   "subs": [
    {
     "name": "Vêtements Filles",
+    "name_en": "Girls' Clothing",
     "src": "V",
-    "items": "Bébé fille, vêtements d’extérieur, robes, jupes, hauts, pantalons, pyjamas, tenues de fête"
+    "items": "Bébé fille, vêtements d’extérieur, robes, jupes, hauts, pantalons, pyjamas, tenues de fête",
+    "items_en": "Baby girl, outerwear, dresses, skirts, tops, trousers, pyjamas, party wear"
    },
    {
     "name": "Vêtements Garçons",
+    "name_en": "Boys' Clothing",
     "src": "V",
-    "items": "Bébé garçon, vêtements d’extérieur, chemises et tee-shirts, pantalons et shorts, pyjamas, tenues de fête"
+    "items": "Bébé garçon, vêtements d’extérieur, chemises et tee-shirts, pantalons et shorts, pyjamas, tenues de fête",
+    "items_en": "Baby boy, outerwear, shirts and T-shirts, trousers and shorts, pyjamas, party wear"
    },
    {
     "name": "Chaussures Enfants",
+    "name_en": "Children's Shoes",
     "src": "J",
-    "items": "Chaussures bébé, baskets, sandales, chaussures d’école"
+    "items": "Chaussures bébé, baskets, sandales, chaussures d’école",
+    "items_en": "Baby shoes, trainers, sandals, school shoes"
    },
    {
     "name": "Jeux & Jouets",
+    "name_en": "Games & Toys",
     "src": "V+J",
-    "items": "Jouets d’éveil, jeux éducatifs, poupées et figurines, jeux de construction, peluches, jouets d’extérieur"
+    "items": "Jouets d’éveil, jeux éducatifs, poupées et figurines, jeux de construction, peluches, jouets d’extérieur",
+    "items_en": "Early learning toys, educational games, dolls and figures, building sets, soft toys, outdoor toys"
    },
    {
     "name": "Puériculture",
+    "name_en": "Nursery",
     "src": "V+J",
-    "items": "Poussettes, porte-bébés, chaises hautes, sièges auto, mobilier enfant, sécurité bébé"
+    "items": "Poussettes, porte-bébés, chaises hautes, sièges auto, mobilier enfant, sécurité bébé",
+    "items_en": "Pushchairs, baby carriers, high chairs, car seats, children's furniture, baby safety"
    },
    {
     "name": "Soins & Alimentation Bébé",
+    "name_en": "Baby Care & Feeding",
     "src": "J",
-    "items": "Couches, bain et soin de la peau, biberons et alimentation, santé de bébé"
+    "items": "Couches, bain et soin de la peau, biberons et alimentation, santé de bébé",
+    "items_en": "Nappies, bath and skin care, bottles and feeding, baby health"
    },
    {
     "name": "Scolarité",
+    "name_en": "School",
     "src": "V",
-    "items": "Cartables, fournitures scolaires, livres et manuels pour enfants"
+    "items": "Cartables, fournitures scolaires, livres et manuels pour enfants",
+    "items_en": "School bags, school supplies, children's books and textbooks"
    },
    {
     "name": "Grossesse & Maternité",
+    "name_en": "Pregnancy & Maternity",
     "src": "J",
-    "items": "Vêtements de grossesse, coussins d’allaitement, accessoires de maternité"
+    "items": "Vêtements de grossesse, coussins d’allaitement, accessoires de maternité",
+    "items_en": "Maternity clothing, nursing pillows, maternity accessories"
    }
   ]
  },
  {
   "name": "Maison & Bureau",
+  "name_en": "Home & Office",
   "icon": "armchair",
   "img": "living_room",
   "subs": [
    {
     "name": "Décoration",
+    "name_en": "Decoration",
     "src": "V+J",
-    "items": "Tapis, coussins, vases, miroirs, horloges, bougies, plantes artificielles, art mural"
+    "items": "Tapis, coussins, vases, miroirs, horloges, bougies, plantes artificielles, art mural",
+    "items_en": "Rugs, cushions, vases, mirrors, clocks, candles, artificial plants, wall art"
    },
    {
     "name": "Textiles & Literie",
+    "name_en": "Textiles & Bedding",
     "src": "V+J",
-    "items": "Linge de lit, couvertures, rideaux, linge de table, serviettes, moustiquaires"
+    "items": "Linge de lit, couvertures, rideaux, linge de table, serviettes, moustiquaires",
+    "items_en": "Bed linen, blankets, curtains, table linen, towels, mosquito nets"
    },
    {
     "name": "Meubles",
+    "name_en": "Furniture",
     "src": "J",
-    "items": "Salon, chambre, salle à manger, rangements, meubles d’extérieur"
+    "items": "Salon, chambre, salle à manger, rangements, meubles d’extérieur",
+    "items_en": "Living room, bedroom, dining room, storage, outdoor furniture"
    },
    {
     "name": "Cuisine & Arts De La Table",
+    "name_en": "Kitchen & Tableware",
     "src": "V+J",
-    "items": "Ustensiles, vaisselle, cuisson et pâtisserie, rangement alimentaire, thermos"
+    "items": "Ustensiles, vaisselle, cuisson et pâtisserie, rangement alimentaire, thermos",
+    "items_en": "Utensils, tableware, cooking and baking, food storage, flasks"
    },
    {
     "name": "Électroménager",
+    "name_en": "Appliances",
     "src": "J",
-    "items": "Réfrigérateurs, congélateurs, machines à laver, cuisinières, petits appareils de cuisine, fers à repasser"
+    "items": "Réfrigérateurs, congélateurs, machines à laver, cuisinières, petits appareils de cuisine, fers à repasser",
+    "items_en": "Refrigerators, freezers, washing machines, cookers, small kitchen appliances, irons"
    },
    {
     "name": "Climatisation & Ventilation",
+    "name_en": "Air Conditioning & Fans",
     "src": "J",
-    "items": "Ventilateurs, climatiseurs, purificateurs d’air"
+    "items": "Ventilateurs, climatiseurs, purificateurs d’air",
+    "items_en": "Fans, air conditioners, air purifiers"
    },
    {
     "name": "Éclairage",
+    "name_en": "Lighting",
     "src": "J",
-    "items": "Lampes, luminaires, plafonniers, ampoules, lampes solaires"
+    "items": "Lampes, luminaires, plafonniers, ampoules, lampes solaires",
+    "items_en": "Lamps, light fittings, ceiling lights, bulbs, solar lamps"
    },
    {
     "name": "Salle De Bain & Entretien",
+    "name_en": "Bathroom & Cleaning",
     "src": "V+J",
-    "items": "Accessoires de salle de bain, produits et outils de nettoyage"
+    "items": "Accessoires de salle de bain, produits et outils de nettoyage",
+    "items_en": "Bathroom accessories, cleaning products and tools"
    },
    {
     "name": "Bricolage & Jardin",
+    "name_en": "DIY & Garden",
     "src": "V+J",
-    "items": "Outils, quincaillerie, plomberie, électricité, jardinage"
+    "items": "Outils, quincaillerie, plomberie, électricité, jardinage",
+    "items_en": "Tools, hardware, plumbing, electrical, gardening"
    },
    {
     "name": "Fêtes & Célébrations",
+    "name_en": "Parties & Celebrations",
     "src": "V+J",
-    "items": "Décoration de fête, vaisselle jetable, articles de cérémonie"
+    "items": "Décoration de fête, vaisselle jetable, articles de cérémonie",
+    "items_en": "Party decorations, disposable tableware, ceremony items"
    },
    {
     "name": "Bureau & Papeterie",
+    "name_en": "Office & Stationery",
     "src": "V+J",
-    "items": "Fournitures de bureau, papeterie, mobilier de bureau, électronique de bureau"
+    "items": "Fournitures de bureau, papeterie, mobilier de bureau, électronique de bureau",
+    "items_en": "Office supplies, stationery, office furniture, office electronics"
    }
   ]
  },
  {
   "name": "Électronique",
+  "name_en": "Electronics",
   "icon": "smartphone",
   "img": "phone_table",
   "subs": [
    {
     "name": "Téléphones",
+    "name_en": "Phones",
     "src": "V+J",
-    "items": "Smartphones Android, iPhone, téléphones basiques, téléphones reconditionnés"
+    "items": "Smartphones Android, iPhone, téléphones basiques, téléphones reconditionnés",
+    "items_en": "Android smartphones, iPhone, basic phones, refurbished phones"
    },
    {
     "name": "Accessoires Téléphone",
+    "name_en": "Phone Accessories",
     "src": "J",
-    "items": "Chargeurs, batteries externes, câbles, coques, protections d’écran, écouteurs"
+    "items": "Chargeurs, batteries externes, câbles, coques, protections d’écran, écouteurs",
+    "items_en": "Chargers, power banks, cables, cases, screen protectors, earphones"
    },
    {
     "name": "Tablettes & Liseuses",
+    "name_en": "Tablets & E-Readers",
     "src": "V+J",
-    "items": "Tablettes, liseuses, accessoires pour tablette"
+    "items": "Tablettes, liseuses, accessoires pour tablette",
+    "items_en": "Tablets, e-readers, tablet accessories"
    },
    {
     "name": "Ordinateurs",
+    "name_en": "Computers",
     "src": "V+J",
-    "items": "Ordinateurs portables, ordinateurs de bureau, écrans, composants, stockage, accessoires"
+    "items": "Ordinateurs portables, ordinateurs de bureau, écrans, composants, stockage, accessoires",
+    "items_en": "Laptops, desktop computers, monitors, components, storage, accessories"
    },
    {
     "name": "Imprimantes & Réseau",
+    "name_en": "Printers & Network",
     "src": "J",
-    "items": "Imprimantes, scanners, encres, routeurs et wifi"
+    "items": "Imprimantes, scanners, encres, routeurs et wifi",
+    "items_en": "Printers, scanners, ink, routers and Wi-Fi"
    },
    {
     "name": "TV & Home Cinéma",
+    "name_en": "TV & Home Cinema",
     "src": "J",
-    "items": "Téléviseurs, décodeurs, barres de son, supports muraux"
+    "items": "Téléviseurs, décodeurs, barres de son, supports muraux",
+    "items_en": "Televisions, set-top boxes, soundbars, wall mounts"
    },
    {
     "name": "Audio",
+    "name_en": "Audio",
     "src": "V+J",
-    "items": "Casques, écouteurs, enceintes, radios"
+    "items": "Casques, écouteurs, enceintes, radios",
+    "items_en": "Headphones, earphones, speakers, radios"
    },
    {
     "name": "Photo & Vidéo",
+    "name_en": "Photo & Video",
     "src": "V+J",
-    "items": "Appareils photo, caméras, objectifs, trépieds"
+    "items": "Appareils photo, caméras, objectifs, trépieds",
+    "items_en": "Cameras, camcorders, lenses, tripods"
    },
    {
     "name": "Jeux Vidéo & Consoles",
+    "name_en": "Video Games & Consoles",
     "src": "V+J",
-    "items": "Consoles, jeux, manettes, casques gaming"
+    "items": "Consoles, jeux, manettes, casques gaming",
+    "items_en": "Consoles, games, controllers, gaming headsets"
    },
    {
     "name": "Objets Connectés",
+    "name_en": "Smart Devices",
     "src": "V+J",
-    "items": "Montres connectées, bracelets d’activité, maison connectée"
+    "items": "Montres connectées, bracelets d’activité, maison connectée",
+    "items_en": "Smartwatches, activity trackers, smart home"
    },
    {
     "name": "Énergie",
+    "name_en": "Energy",
     "src": "P",
-    "items": "Panneaux solaires, onduleurs, batteries, groupes électrogènes, stabilisateurs"
+    "items": "Panneaux solaires, onduleurs, batteries, groupes électrogènes, stabilisateurs",
+    "items_en": "Solar panels, inverters, batteries, generators, voltage stabilisers"
    }
   ]
  },
  {
   "name": "Artisanat",
+  "name_en": "Crafts",
   "icon": "hand-heart",
   "img": "basket_close",
   "subs": [
    {
     "name": "Vannerie",
+    "name_en": "Basketry",
     "src": "P",
-    "items": "Paniers, corbeilles, nattes, éventails"
+    "items": "Paniers, corbeilles, nattes, éventails",
+    "items_en": "Baskets, trays, mats, fans"
    },
    {
     "name": "Maroquinerie Artisanale",
+    "name_en": "Handmade Leather Goods",
     "src": "P",
-    "items": "Sacs, sandales, babouches, ceintures en cuir"
+    "items": "Sacs, sandales, babouches, ceintures en cuir",
+    "items_en": "Leather bags, sandals, babouches, belts"
    },
    {
     "name": "Tissage & Teinture",
+    "name_en": "Weaving & Dyeing",
     "src": "P",
-    "items": "Pagnes tissés, bazin teint, tissus wax, batik"
+    "items": "Pagnes tissés, bazin teint, tissus wax, batik",
+    "items_en": "Woven cloth, dyed bazin, wax fabrics, batik"
    },
    {
     "name": "Bijoux Artisanaux",
+    "name_en": "Handmade Jewellery",
     "src": "P",
-    "items": "Perles, bijoux en argent, colliers, bracelets"
+    "items": "Perles, bijoux en argent, colliers, bracelets",
+    "items_en": "Beads, silver jewellery, necklaces, bracelets"
    },
    {
     "name": "Bois, Poterie & Sculpture",
+    "name_en": "Wood, Pottery & Sculpture",
     "src": "P",
-    "items": "Masques, statuettes, canaris, objets en bois"
+    "items": "Masques, statuettes, canaris, objets en bois",
+    "items_en": "Masks, statuettes, clay water jars, wooden objects"
    },
    {
     "name": "Art & Tableaux",
+    "name_en": "Art & Paintings",
     "src": "P",
-    "items": "Sous-verres, peintures, tableaux de sable"
+    "items": "Sous-verres, peintures, tableaux de sable",
+    "items_en": "Reverse glass paintings, paintings, sand paintings"
    },
    {
     "name": "Instruments Traditionnels",
+    "name_en": "Traditional Instruments",
     "src": "P",
-    "items": "Djembés, koras, sabars, balafons"
+    "items": "Djembés, koras, sabars, balafons",
+    "items_en": "Djembes, koras, sabars, balafons"
    },
    {
     "name": "Couture & Matériel",
+    "name_en": "Sewing & Materials",
     "src": "J",
-    "items": "Tissus au mètre, mercerie, machines à coudre, fournitures d’art"
+    "items": "Tissus au mètre, mercerie, machines à coudre, fournitures d’art",
+    "items_en": "Fabric by the metre, haberdashery, sewing machines, art supplies"
    }
   ]
  },
  {
   "name": "Boutiques",
+  "name_en": "Shops",
   "icon": "store",
   "img": "artisan_stall",
   "subs": [
    {
     "name": "Toutes Les Boutiques",
+    "name_en": "All Shops",
     "src": "J",
-    "items": "Annuaire des boutiques de comptes vérifiés"
+    "items": "Annuaire des boutiques de comptes vérifiés",
+    "items_en": "Directory of shops run by verified accounts"
    },
    {
     "name": "Boutiques Près De Chez Moi",
+    "name_en": "Shops Near Me",
     "src": "P",
-    "items": "Classement par quartier : Médina, Plateau, Parcelles, Pikine, Ouakam…"
+    "items": "Classement par quartier : Médina, Plateau, Parcelles, Pikine, Ouakam…",
+    "items_en": "Sorted by neighbourhood: Médina, Plateau, Parcelles, Pikine, Ouakam…"
    },
    {
     "name": "Nouvelles Boutiques",
+    "name_en": "New Shops",
     "src": "P",
-    "items": "Boutiques ouvertes depuis moins de 30 jours"
+    "items": "Boutiques ouvertes depuis moins de 30 jours",
+    "items_en": "Shops opened less than 30 days ago"
    },
    {
     "name": "Boutiques À La Une",
+    "name_en": "Featured Shops",
     "src": "P",
-    "items": "Boutiques mises en avant (emplacement payant, signalé)"
+    "items": "Boutiques mises en avant (emplacement payant, signalé)",
+    "items_en": "Promoted shops (paid placement, labelled as such)"
    },
    {
     "name": "Par Univers",
+    "name_en": "By Department",
     "src": "J",
-    "items": "Mode, beauté, maison, électronique, alimentation, artisanat, sport"
+    "items": "Mode, beauté, maison, électronique, alimentation, artisanat, sport",
+    "items_en": "Fashion, beauty, home, electronics, food, crafts, sport"
    }
   ]
  },
  {
   "name": "Supermarché",
+  "name_en": "Supermarket",
   "icon": "shopping-basket",
   "img": "supermarket2",
   "subs": [
    {
     "name": "Riz & Céréales",
+    "name_en": "Rice & Grains",
     "src": "J",
-    "items": "Riz, mil, maïs, semoule, fonio"
+    "items": "Riz, mil, maïs, semoule, fonio",
+    "items_en": "Rice, millet, maize, semolina, fonio"
    },
    {
     "name": "Épicerie Salée",
+    "name_en": "Savoury Groceries",
     "src": "J",
-    "items": "Huiles et vinaigres, conserves, condiments, bouillons"
+    "items": "Huiles et vinaigres, conserves, condiments, bouillons",
+    "items_en": "Oils and vinegars, tinned food, condiments, stock cubes"
    },
    {
     "name": "Épicerie Sucrée",
+    "name_en": "Sweet Groceries",
     "src": "J",
-    "items": "Sucre et farine, biscuits, bonbons et chocolat, confitures"
+    "items": "Sucre et farine, biscuits, bonbons et chocolat, confitures",
+    "items_en": "Sugar and flour, biscuits, sweets and chocolate, jams"
    },
    {
     "name": "Petit-Déjeuner",
+    "name_en": "Breakfast",
     "src": "J",
-    "items": "Café, thé, lait en poudre, céréales"
+    "items": "Café, thé, lait en poudre, céréales",
+    "items_en": "Coffee, tea, powdered milk, cereals"
    },
    {
     "name": "Épices & Assaisonnements",
+    "name_en": "Spices & Seasonings",
     "src": "J",
-    "items": "Épices, herbes, mélanges pour thiéboudienne et yassa"
+    "items": "Épices, herbes, mélanges pour thiéboudienne et yassa",
+    "items_en": "Spices, herbs, thieboudienne and yassa mixes"
    },
    {
     "name": "Boissons",
+    "name_en": "Drinks",
     "src": "J",
-    "items": "Eaux, jus, bissap et gingembre, boissons chaudes"
+    "items": "Eaux, jus, bissap et gingembre, boissons chaudes",
+    "items_en": "Water, juices, hibiscus and ginger, hot drinks"
    },
    {
     "name": "Produits Locaux",
+    "name_en": "Local Products",
     "src": "P",
-    "items": "Arachide, pain de singe, miel, céréales locales transformées"
+    "items": "Arachide, pain de singe, miel, céréales locales transformées",
+    "items_en": "Peanuts, baobab fruit, honey, processed local grains"
    },
    {
     "name": "Entretien & Ménage",
+    "name_en": "Cleaning & Household",
     "src": "J",
-    "items": "Lessive, vaisselle, désodorisants, papier et plastique"
+    "items": "Lessive, vaisselle, désodorisants, papier et plastique",
+    "items_en": "Laundry, dishwashing, air fresheners, paper and plastic"
    }
   ]
  },
  {
   "name": "Livres & Loisirs",
+  "name_en": "Books & Leisure",
   "icon": "book-open",
   "img": "books_stack",
   "subs": [
    {
     "name": "Livres",
+    "name_en": "Books",
     "src": "V+J",
-    "items": "Romans, essais, livres pour enfants, livres religieux, livres en wolof"
+    "items": "Romans, essais, livres pour enfants, livres religieux, livres en wolof",
+    "items_en": "Novels, essays, children's books, religious books, books in Wolof"
    },
    {
     "name": "Manuels Scolaires",
+    "name_en": "Textbooks",
     "src": "V",
-    "items": "Manuels du primaire au supérieur, annales, dictionnaires"
+    "items": "Manuels du primaire au supérieur, annales, dictionnaires",
+    "items_en": "Primary to higher education textbooks, past papers, dictionaries"
    },
    {
     "name": "Bandes Dessinées & Mangas",
+    "name_en": "Comics & Manga",
     "src": "V",
-    "items": "BD, mangas, romans graphiques"
+    "items": "BD, mangas, romans graphiques",
+    "items_en": "Comics, manga, graphic novels"
    },
    {
     "name": "Musique & Films",
+    "name_en": "Music & Films",
     "src": "V+J",
-    "items": "CD, vinyles, DVD"
+    "items": "CD, vinyles, DVD",
+    "items_en": "CDs, vinyl, DVDs"
    },
    {
     "name": "Instruments De Musique",
+    "name_en": "Musical Instruments",
     "src": "V+J",
-    "items": "Guitares, claviers, percussions, sonorisation, équipement DJ"
+    "items": "Guitares, claviers, percussions, sonorisation, équipement DJ",
+    "items_en": "Guitars, keyboards, percussion, sound systems, DJ equipment"
    },
    {
     "name": "Jeux De Société & Puzzles",
+    "name_en": "Board Games & Puzzles",
     "src": "V",
-    "items": "Jeux de société, puzzles, jeux de cartes, damier, awalé"
+    "items": "Jeux de société, puzzles, jeux de cartes, damier, awalé",
+    "items_en": "Board games, puzzles, card games, draughts, awalé"
    },
    {
     "name": "Collections",
+    "name_en": "Collectibles",
     "src": "V",
-    "items": "Cartes, timbres, pièces, objets anciens"
+    "items": "Cartes, timbres, pièces, objets anciens",
+    "items_en": "Cards, stamps, coins, antiques"
    },
    {
     "name": "Loisirs Créatifs",
+    "name_en": "Creative Hobbies",
     "src": "V",
-    "items": "Dessin, peinture, couture, perles"
+    "items": "Dessin, peinture, couture, perles",
+    "items_en": "Drawing, painting, sewing, beads"
    }
   ]
  },
  {
   "name": "Sports & Santé",
+  "name_en": "Sports & Health",
   "icon": "dumbbell",
   "img": "football",
   "subs": [
    {
     "name": "Football",
+    "name_en": "Football",
     "src": "V+J",
-    "items": "Maillots, crampons, ballons, protège-tibias"
+    "items": "Maillots, crampons, ballons, protège-tibias",
+    "items_en": "Shirts, boots, balls, shin pads"
    },
    {
     "name": "Fitness & Musculation",
+    "name_en": "Fitness & Strength Training",
     "src": "V+J",
-    "items": "Haltères, tapis, appareils, élastiques"
+    "items": "Haltères, tapis, appareils, élastiques",
+    "items_en": "Dumbbells, mats, machines, resistance bands"
    },
    {
     "name": "Lutte & Sports De Combat",
+    "name_en": "Wrestling & Combat Sports",
     "src": "P",
-    "items": "Équipements de lutte, boxe, arts martiaux"
+    "items": "Équipements de lutte, boxe, arts martiaux",
+    "items_en": "Wrestling equipment, boxing, martial arts"
    },
    {
     "name": "Course & Cyclisme",
+    "name_en": "Running & Cycling",
     "src": "V+J",
-    "items": "Chaussures de course, vélos, accessoires"
+    "items": "Chaussures de course, vélos, accessoires",
+    "items_en": "Running shoes, bicycles, accessories"
    },
    {
     "name": "Sports Nautiques & Pêche",
+    "name_en": "Water Sports & Fishing",
     "src": "J",
-    "items": "Natation, surf, pêche"
+    "items": "Natation, surf, pêche",
+    "items_en": "Swimming, surfing, fishing"
    },
    {
     "name": "Autres Sports",
+    "name_en": "Other Sports",
     "src": "V+J",
-    "items": "Basket, tennis, sports de raquette, sports de loisir"
+    "items": "Basket, tennis, sports de raquette, sports de loisir",
+    "items_en": "Basketball, tennis, racket sports, leisure sports"
    },
    {
     "name": "Vêtements & Accessoires De Sport",
+    "name_en": "Sportswear & Accessories",
     "src": "V+J",
-    "items": "Survêtements, maillots, sacs de sport, gourdes"
+    "items": "Survêtements, maillots, sacs de sport, gourdes",
+    "items_en": "Tracksuits, shirts, sports bags, water bottles"
    },
    {
     "name": "Hygiène & Soins",
+    "name_en": "Hygiene & Care",
     "src": "J",
-    "items": "Soins bucco-dentaires, hygiène féminine, déodorants"
+    "items": "Soins bucco-dentaires, hygiène féminine, déodorants",
+    "items_en": "Oral care, feminine hygiene, deodorants"
    },
    {
     "name": "Bien-Être",
+    "name_en": "Wellness",
     "src": "P",
-    "items": "Massage, relaxation, produits naturels (hors médicaments)"
+    "items": "Massage, relaxation, produits naturels (hors médicaments)",
+    "items_en": "Massage, relaxation, natural products (excluding medicines)"
    }
   ]
  },
  {
   "name": "Voitures",
+  "name_en": "Cars",
   "icon": "car",
   "img": "cars_parked",
   "subs": [
    {
     "name": "Véhicules D'Occasion",
+    "name_en": "Used Vehicles",
     "src": "P",
-    "items": "Voitures, utilitaires [à confirmer : annonces de véhicules autorisées]"
+    "items": "Voitures, utilitaires [à confirmer : annonces de véhicules autorisées]",
+    "items_en": "Cars, vans"
    },
    {
     "name": "Motos & Scooters",
+    "name_en": "Motorcycles & Scooters",
     "src": "J",
-    "items": "Motos, scooters, équipements de pilote"
+    "items": "Motos, scooters, équipements de pilote",
+    "items_en": "Motorcycles, scooters, rider equipment"
    },
    {
     "name": "Pièces Détachées",
+    "name_en": "Spare Parts",
     "src": "J",
-    "items": "Moteur, freinage, filtres, carrosserie, échappement, batteries"
+    "items": "Moteur, freinage, filtres, carrosserie, échappement, batteries",
+    "items_en": "Engine, brakes, filters, bodywork, exhaust, batteries"
    },
    {
     "name": "Pneus & Jantes",
+    "name_en": "Tyres & Wheels",
     "src": "J",
-    "items": "Pneus, jantes, enjoliveurs"
+    "items": "Pneus, jantes, enjoliveurs",
+    "items_en": "Tyres, wheels, hubcaps"
    },
    {
     "name": "Accessoires Intérieurs",
+    "name_en": "Interior Accessories",
     "src": "J",
-    "items": "Housses de siège, tapis, organisateurs, désodorisants"
+    "items": "Housses de siège, tapis, organisateurs, désodorisants",
+    "items_en": "Seat covers, mats, organisers, air fresheners"
    },
    {
     "name": "Accessoires Extérieurs",
+    "name_en": "Exterior Accessories",
     "src": "J",
-    "items": "Rétroviseurs, autocollants, bâches, pare-chocs"
+    "items": "Rétroviseurs, autocollants, bâches, pare-chocs",
+    "items_en": "Mirrors, stickers, covers, bumpers"
    },
    {
     "name": "Électronique Embarquée",
+    "name_en": "In-Car Electronics",
     "src": "J",
-    "items": "Autoradios, caméras de recul, GPS, chargeurs"
+    "items": "Autoradios, caméras de recul, GPS, chargeurs",
+    "items_en": "Car radios, reversing cameras, GPS, chargers"
    },
    {
     "name": "Entretien & Outils",
+    "name_en": "Care & Tools",
     "src": "J",
-    "items": "Huiles et liquides, nettoyage, outils et dépannage"
+    "items": "Huiles et liquides, nettoyage, outils et dépannage",
+    "items_en": "Oils and fluids, cleaning, tools and breakdown kits"
    }
   ]
  },
  {
   "name": "Autres Catégories",
+  "name_en": "Other Categories",
   "icon": "shapes",
   "img": "baskets_angola",
   "subs": [
    {
     "name": "Animalerie",
+    "name_en": "Pets",
     "src": "J",
-    "items": "Alimentation et accessoires pour animaux"
+    "items": "Alimentation et accessoires pour animaux",
+    "items_en": "Food and accessories for animals"
    },
    {
     "name": "Jardin & Plein Air",
+    "name_en": "Garden & Outdoors",
     "src": "J",
-    "items": "Mobilier d’extérieur, camping, barbecue"
+    "items": "Mobilier d’extérieur, camping, barbecue",
+    "items_en": "Outdoor furniture, camping, barbecue"
    },
    {
     "name": "Matériel Professionnel",
+    "name_en": "Professional Equipment",
     "src": "J",
-    "items": "Équipement industriel et scientifique, matériel de commerce"
+    "items": "Équipement industriel et scientifique, matériel de commerce",
+    "items_en": "Industrial and scientific equipment, shop equipment"
    },
    {
     "name": "Services",
+    "name_en": "Services",
     "src": "P",
-    "items": "Couture sur mesure, réparation, coiffure [à confirmer : services autorisés]"
+    "items": "Couture sur mesure, réparation, coiffure [à confirmer : services autorisés]",
+    "items_en": "Made-to-measure sewing, repairs, hairdressing"
    },
    {
     "name": "Divers",
+    "name_en": "Miscellaneous",
     "src": "J",
-    "items": "Articles ne relevant d’aucune autre catégorie"
+    "items": "Articles ne relevant d’aucune autre catégorie",
+    "items_en": "Items that fit no other category"
    }
   ]
  }

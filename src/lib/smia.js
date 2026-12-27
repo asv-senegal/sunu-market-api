@@ -4,6 +4,7 @@
 import fs from 'node:fs/promises';
 import { db } from '../db.js';
 import { settings } from './settings.js';
+import { country, devise, montant, nomPays, settingsOf } from './pays.js';
 import { balance, move, usedToday, pricing, costOf, estimate, insufficient } from './credits.js';
 import { HttpError } from './http.js';
 import { audit, notify } from './audit.js';
@@ -88,7 +89,14 @@ export async function callClaude({ userId = null, feature, system, messages, too
   });
 }
 
-const STYLE = 'Réponds toujours en français simple et chaleureux, adapté à Dakar. Montants en FCFA avec espace des milliers (ex. 2 500 FCFA). N’invente jamais de prix, de stock, de délai ni de promesse.';
+// Pays et langue du membre : chaque marché a sa monnaie, sa ville et sa langue
+const memberContext = async (userId) => {
+  const u = await db.one('SELECT country, language, city FROM users WHERE id = $1', [userId]);
+  const pays = await country(u.country);
+  return { pays, lieu: `${u.city}, ${nomPays(pays)}`, langue: u.language };
+};
+const LANGUE = { fr: 'en français simple et chaleureux', en: 'en anglais simple et chaleureux' };
+const style = (pays, langue) => `Réponds toujours ${LANGUE[langue] || langue}. Montants en ${devise(pays)} avec espace des milliers (ex. ${montant(2500, pays)}). N’invente jamais de prix, de stock, de délai ni de promesse.`;
 
 // ---------- Rédaction d'annonce (P22) ----------
 const LISTING_TOOL = {
@@ -96,9 +104,10 @@ const LISTING_TOOL = {
   input_schema: { type: 'object', properties: { title: { type: 'string', description: '90 caractères maximum' }, description: { type: 'string', description: '600 caractères maximum, phrases complètes' } }, required: ['title', 'description'] },
 };
 export async function describeListing(userId, input) {
+  const { pays, lieu, langue } = await memberContext(userId);
   const r = await callClaude({
     userId, feature: 'description', maxTokens: 800, tools: [LISTING_TOOL], toolChoice: { type: 'tool', name: 'ecrire_annonce' },
-    system: `Tu es Tsena IA, l’assistant de rédaction des commerçants de Tsena Market (marketplace de Dakar). ${STYLE} Rédige une annonce claire, honnête et vendeuse, uniquement à partir des informations fournies. Mentionne l’état réel. Pas d’allégation médicale, pas de superlatifs invérifiables.`,
+    system: `Tu es Tsena IA, l’assistant de rédaction des commerçants de Tsena Market (place de marché, ${lieu}). ${style(pays, langue)} Rédige une annonce claire, honnête et vendeuse, uniquement à partir des informations fournies. Mentionne l’état réel. Pas d’allégation médicale, pas de superlatifs invérifiables.`,
     messages: [{ role: 'user', content: `Catégorie : ${input.category || 'non précisée'}\nTitre proposé : ${input.title || ''}\nÉtat : ${input.condition || ''}\nNotes du commerçant : ${input.notes || ''}` }],
   });
   const out = r.tools[0]?.input || {};
@@ -145,13 +154,14 @@ export async function assistantChat(userId, text) {
              FROM listings l WHERE l.shop_id = $2 AND l.status IN ('active','paused') ORDER BY l.views DESC LIMIT 12) x) annonces`,
     [userId, shop.id]) : null;
   const history = (await db.many('SELECT role, content FROM ai_messages WHERE user_id = $1 ORDER BY created_at DESC LIMIT 10', [userId])).reverse();
-  const s = await settings();
+  const { pays, lieu, langue } = await memberContext(userId);
+  const s = await settingsOf(pays);
   const r = await callClaude({
     userId, feature: 'assistant', maxTokens: 1500, tools: [PROPOSE_TOOL],
-    system: `Tu es Tsena IA, le conseiller personnel d’un commerçant sur Tsena Market, marketplace de Dakar sans commission sur les ventes (le paiement se fait directement entre membres). ${STYLE}
+    system: `Tu es Tsena IA, le conseiller personnel d’un commerçant sur Tsena Market, place de marché (${lieu}) sans commission sur les ventes (le paiement se fait directement entre membres). ${style(pays, langue)}
 Niveau d’autonomie choisi : ${st.autonomy} (1 = tu conseilles et proposes ; 2 = tu prépares des brouillons ; 3 = textes d’annonces appliqués seuls, jamais les prix, annulations ni dépenses).
 Tu peux proposer une mise en avant ou une campagne (payantes, jamais lancées sans accord), une nouvelle rédaction d’annonce ou un changement de prix (toujours soumis à accord), via l’outil proposer_action. Maximum deux propositions par réponse. Sois bref (6 phrases maximum).
-Date : ${new Date().toLocaleDateString('fr-FR', { timeZone: 'Africa/Dakar', dateStyle: 'full' })}. Tarifs de visibilité fixés : ${s.featured_price_per_day_fcfa ? 'oui' : 'non, ne cite aucun prix'}.
+Date : ${new Date().toLocaleDateString('fr-FR', { timeZone: pays.timezone, dateStyle: 'full' })}. Tarifs de visibilité fixés : ${s.featured_price_per_day_fcfa ? 'oui' : 'non, ne cite aucun prix'}.
 Données de la boutique « ${shop?.name || 'non créée'} » : ${JSON.stringify(ctx)}`,
     messages: [...history.map((m) => ({ role: m.role, content: m.content })), { role: 'user', content: text }],
   });
@@ -195,11 +205,12 @@ async function runChatbot(conversationId) {
   const info = await db.one(
     `SELECT l.id, l.title, l.price_fcfa, l.stock, l.condition, l.delivery, l.pay_methods, l.status, l.description, sh.name shop, sh.quarter
      FROM conversations c JOIN listings l ON l.id = c.listing_id JOIN shops sh ON sh.id = l.shop_id WHERE c.id = $1`, [c.id]);
+  const { pays, lieu } = await memberContext(c.seller_id);
   const orders = await db.many(`SELECT id, ref, status, quantity, total_fcfa, pay_method, delivery_mode FROM orders WHERE conversation_id = $1 AND status IN ('new','accepted','scheduled')`, [c.id]);
   const hist = (await db.many('SELECT sender_id, kind, body FROM messages WHERE conversation_id = $1 ORDER BY created_at DESC LIMIT 12', [c.id])).reverse();
   const maxOrder = Math.min(st.max_order_fcfa, Number(s.smia_max_order_fcfa) || st.max_order_fcfa);
   const tools = [];
-  if (st.perm_accept) tools.push({ name: 'accepter_commande', description: `Accepte une commande au prix affiché si le stock suffit et si le total ne dépasse pas ${maxOrder} FCFA.`, input_schema: { type: 'object', properties: { order_id: { type: 'string' } }, required: ['order_id'] } });
+  if (st.perm_accept) tools.push({ name: 'accepter_commande', description: `Accepte une commande au prix affiché si le stock suffit et si le total ne dépasse pas ${montant(maxOrder, pays)}.`, input_schema: { type: 'object', properties: { order_id: { type: 'string' } }, required: ['order_id'] } });
   if (st.perm_meeting) tools.push({ name: 'proposer_rendez_vous', description: 'Propose un lieu et une heure de remise, uniquement dans les créneaux et lieux du commerçant.', input_schema: { type: 'object', properties: { lieu: { type: 'string' }, quand: { type: 'string' } }, required: ['lieu', 'quand'] } });
   tools.push({ name: 'transmettre_au_commercant', description: 'Transmet au commerçant toute demande que tu ne peux pas traiter seul : remise, changement de prix, annulation, réclamation, question hors annonce.', input_schema: { type: 'object', properties: { type: { type: 'string', enum: ['remise', 'annulation', 'reclamation', 'autre'] }, resume: { type: 'string' } }, required: ['type', 'resume'] } });
   const transcript = hist.map((m) => `${m.sender_id === c.buyer_id ? 'Acheteur' : m.sender_id ? 'Commerçant' : 'Système'} : ${m.body}`).join('\n');
@@ -207,7 +218,7 @@ async function runChatbot(conversationId) {
   try {
     r = await callClaude({
       userId: c.seller_id, feature: 'chatbot', maxTokens: 1000, tools,
-      system: `Tu es Tsena IA, l’assistant de la boutique « ${info?.shop} » sur Tsena Market (Dakar). Tu réponds dans Tsena Chat à la place du commerçant ${c.seller_first}, qui est absent. ${STYLE}
+      system: `Tu es Tsena IA, l’assistant de la boutique « ${info?.shop} » sur Tsena Market (${lieu}). Tu réponds dans Tsena Chat à la place du commerçant ${c.seller_first}, qui est absent. ${style(pays, 'dans la langue du dernier message de l’acheteur, français ou anglais, avec des mots simples et chaleureux')}
 Règles strictes : utilise uniquement les informations de l’annonce ci-dessous ; ne négocie jamais le prix, n’accorde aucune remise, n’annule rien, ne promets aucun remboursement (Tsena Market n’encaisse pas les paiements, ils se font directement à la remise) ; transmets ces demandes au commerçant. Conseille de payer à la remise après vérification. Réponse courte (3 phrases maximum).
 ${st.perm_answer ? '' : 'Tu ne réponds pas aux questions : transmets-les au commerçant et indique à l’acheteur qu’il sera recontacté.'}
 Annonce : ${JSON.stringify(info)}
@@ -230,7 +241,7 @@ Créneaux et lieux de remise du commerçant : ${st.meeting_info || 'non précis�
           await t.query(`UPDATE orders SET status = 'accepted', updated_at = now() WHERE id = $1`, [o.id]);
           await t.query(`INSERT INTO messages (conversation_id, sender_id, kind, body, order_id) VALUES ($1,NULL,'system',$2,$3)`, [c.id, `Commande ${o.ref} acceptée par Tsena IA, dans les limites fixées par le commerçant.`, o.id]);
           await notify(c.buyer_id, 'order', `Commande ${o.ref}`, 'Commande acceptée.', `/commandes/${o.id}`, t);
-          await notify(c.seller_id, 'smia', 'Tsena IA A Accepté Une Commande', `${o.ref} au prix affiché (${o.total_fcfa} FCFA).`, '/ma-boutique/commandes', t);
+          await notify(c.seller_id, 'smia', 'Tsena IA A Accepté Une Commande', `${o.ref} au prix affiché (${montant(o.total_fcfa, pays)}).`, '/ma-boutique/commandes', t);
         } else if (o) {
           await notify(c.seller_id, 'smia', 'Commande À Valider', `Tsena IA n’a pas pu accepter ${o.ref} seul (limite, stock ou état). Votre accord est requis.`, '/ma-boutique/commandes', t);
         }
@@ -264,7 +275,7 @@ async function moderate(listingId) {
   const r = await callClaude({
     feature: 'moderation', maxTokens: 400, toolChoice: { type: 'tool', name: 'resultat' },
     tools: [{ name: 'resultat', description: 'Résultat de la modération', input_schema: { type: 'object', properties: { verdict: { type: 'string', enum: ['ok', 'a_verifier'] }, motifs: { type: 'array', items: { type: 'string' } } }, required: ['verdict'] } }],
-    system: `Tu modères les annonces de Tsena Market (Dakar). Articles interdits : ${JSON.stringify(s.prohibited_items)}. Signale aussi les allégations médicales ou de santé, les contrefaçons manifestes et les contenus trompeurs. En cas de doute, « a_verifier ». Ta décision n’est qu’un avis : un modérateur humain tranche.`,
+    system: `Tu modères les annonces de Tsena Market. Articles interdits : ${JSON.stringify(s.prohibited_items)}. Signale aussi les allégations médicales ou de santé, les contrefaçons manifestes et les contenus trompeurs. En cas de doute, « a_verifier ». Ta décision n’est qu’un avis : un modérateur humain tranche.`,
     messages: [{ role: 'user', content: `Sous-catégorie : ${l.sub}\nTitre : ${l.title}\nDescription : ${l.description}` }],
   });
   const v = r.tools[0]?.input || {};
