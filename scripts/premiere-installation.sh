@@ -11,11 +11,15 @@ DB="$1"; DBUSER="$2"
 
 read -rsp "1. Mot de passe de la base (invisible) : " DBPASS; echo
 PGPASSWORD="$DBPASS" PGCONNECT_TIMEOUT=10 psql -h localhost -U "$DBUSER" -d "$DB" -qtAc 'SELECT 1' >/dev/null || fail "connexion à la base refusée : vérifiez le mot de passe et relancez."
-ENC="$(DBPASS="$DBPASS" node -p 'encodeURIComponent(process.env.DBPASS)')"
 umask 077
-{ grep -v '^DATABASE_URL=' .env || true; printf 'DATABASE_URL=postgresql://%s:%s@localhost:5432/%s\n' "$DBUSER" "$ENC" "$DB"; } > .env.nouveau
+{ grep -v '^DATABASE_URL=' .env || true
+  DB="$DB" DBUSER="$DBUSER" DBPASS="$DBPASS" node -e '
+    const u = new URL("postgresql://localhost:5432");
+    u.username = process.env.DBUSER; u.password = encodeURIComponent(process.env.DBPASS); u.pathname = process.env.DB;
+    console.log("DATABASE_URL=" + u.href);'
+} > .env.nouveau
 mv .env.nouveau .env
-unset DBPASS ENC
+unset DBPASS
 npm run -s migrate
 npm run -s seed
 
