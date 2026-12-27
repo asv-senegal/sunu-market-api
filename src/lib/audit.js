@@ -1,5 +1,6 @@
 import { db } from '../db.js';
 import { sendSms } from './sms.js';
+import { traduire } from './langue.js';
 
 export const audit = (actorId, action, target, details = {}, t = db) =>
   t.query('INSERT INTO audit_log (actor_id, action, target, details) VALUES ($1,$2,$3,$4)', [actorId, action, target, details]);
@@ -20,9 +21,9 @@ export async function notify(userId, kind, title, body, link, t = db) {
   // SMS envoyé après la requête, selon les préférences du membre (WhatsApp : canal à brancher [à confirmer])
   setImmediate(async () => {
     try {
-      const r = await db.one('SELECT u.phone, p.prefs FROM users u LEFT JOIN notification_prefs p ON p.user_id = u.id WHERE u.id = $1', [userId]);
+      const r = await db.one('SELECT u.phone, u.language, p.prefs FROM users u LEFT JOIN notification_prefs p ON p.user_id = u.id WHERE u.id = $1', [userId]);
       const pref = { ...NOTIF_GROUPS[g].def, ...(r?.prefs?.[g] || {}) };
-      if (r && pref.sms) await sendSms(r.phone, `Tsena Market : ${title}. ${body || ''}`.slice(0, 300));
+      if (r && pref.sms) await sendSms(r.phone, `Tsena Market : ${traduire(title, r.language)}. ${traduire(body, r.language) || ''}`.slice(0, 300));
     } catch { /* l'échec d'un SMS ne bloque jamais l'action */ }
   });
 }

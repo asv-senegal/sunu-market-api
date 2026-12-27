@@ -6,6 +6,7 @@ import { db } from '../db.js';
 import { config } from '../config.js';
 import { audit, notify } from './audit.js';
 import { move, pricing } from './credits.js';
+import { country } from './pays.js';
 import { bad, HttpError } from './http.js';
 
 const PREFIX = { subscription: 'AB', credits: 'IA', featured: 'MA', campaign: 'CP', ad: 'PB' };
@@ -20,7 +21,7 @@ export const liveProviders = () => ({
 // ---------- Wave Checkout ----------
 async function waveCreate(p) {
   const body = JSON.stringify({
-    amount: String(p.total_fcfa), currency: 'XOF', client_reference: p.ref,
+    amount: String(p.total_fcfa), currency: p.currency, client_reference: p.ref,
     success_url: `${config.webOrigin}/paiement/${p.ref}?retour=succes`, error_url: `${config.webOrigin}/paiement/${p.ref}?retour=erreur`,
   });
   const headers = { Authorization: `Bearer ${process.env.WAVE_API_KEY}`, 'Content-Type': 'application/json' };
@@ -68,7 +69,7 @@ async function omCreate(p) {
   const r = await fetch(process.env.OM_WEBPAY_URL, {
     method: 'POST', headers: { Authorization: `Bearer ${await omToken()}`, 'Content-Type': 'application/json' },
     body: JSON.stringify({
-      merchant_key: process.env.OM_MERCHANT_KEY, currency: process.env.OM_CURRENCY || 'XOF', order_id: p.ref, amount: p.total_fcfa,
+      merchant_key: process.env.OM_MERCHANT_KEY, currency: process.env.OM_CURRENCY || p.currency, order_id: p.ref, amount: p.total_fcfa,
       return_url: `${config.webOrigin}/paiement/${p.ref}?retour=succes`, cancel_url: `${config.webOrigin}/paiement/${p.ref}?retour=erreur`,
       notif_url: `${process.env.API_PUBLIC_URL || ''}/api/payments/webhooks/orange-money`, lang: 'fr',
     }),
@@ -136,7 +137,7 @@ export async function markPaid(paymentId, actorId) {
       await t.query(`INSERT INTO subscriptions (shop_id, kind, amount_fcfa, starts_at, ends_at, status, pay_method, pay_ref, confirmed_by, payment_id)
         VALUES ($1,'annual',$2,$3,$3::timestamptz + interval '1 year','active',$4,$5,$6,$7)`,
         [p.shop_id, p.amount_fcfa, start, p.provider === 'manual' ? null : p.provider, p.provider_ref, actorId, p.id]);
-      const pr = await pricing();
+      const pr = await pricing(await country(p.country));
       if (pr.subscriptionCredits > 0) await move(t, p.user_id, pr.subscriptionCredits, 'grant_subscription', { note: 'Crédits Tsena IA inclus dans l’abonnement annuel', paymentId: p.id });
       await notify(p.user_id, 'subscription', 'Abonnement Activé', `Votre abonnement annuel est actif. ${pr.subscriptionCredits} crédits Tsena IA ont été ajoutés.`, '/ma-boutique/abonnement', t);
     } else if (p.purpose === 'credits') {
@@ -145,7 +146,7 @@ export async function markPaid(paymentId, actorId) {
     } else {
       const pr = await t.one(`UPDATE promotions SET status = 'active', starts_at = now(), ends_at = now() + make_interval(days => days) WHERE id = $1 RETURNING *`, [p.purpose_id]);
       if (pr?.listing_id && pr.kind !== 'ad') await t.query('UPDATE listings SET featured_until = greatest(coalesce(featured_until, now()), $2) WHERE id = $1', [pr.listing_id, pr.ends_at]);
-      await notify(p.user_id, 'promotion', `${LABEL[p.purpose]} Lancée`, `Active jusqu’au ${new Date(pr.ends_at).toLocaleDateString('fr-FR', { timeZone: 'Africa/Dakar' })}.`, '/ma-boutique/visibilite', t);
+      await notify(p.user_id, 'promotion', `${LABEL[p.purpose]} Lancée`, `Active jusqu’au ${new Date(pr.ends_at).toLocaleDateString('fr-FR', { timeZone: (await country(p.country)).timezone })}.`, '/ma-boutique/visibilite', t);
     }
     await audit(actorId, 'payment.paid', `payment:${p.id}`, { ref: p.ref, purpose: p.purpose, total: p.total_fcfa, provider: p.provider }, t);
     return u;

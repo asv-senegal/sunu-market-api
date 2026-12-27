@@ -8,14 +8,26 @@ import { VISIBLE, currentSubscription, sellerRating, PROMO } from '../lib/shop.j
 import { optimize } from '../lib/images.js';
 import { receivedAs, summary } from '../lib/reviews.js';
 import { triggerModeration } from '../lib/smia.js';
+import { countries, publicCountry, tarifsPublics } from '../lib/pays.js';
 
 const r = Router();
+
+// ---------- Pays ----------
+r.get('/countries', async (req, res) => {
+  const all = [...(await countries()).values()];
+  res.json({ current: publicCountry(req.pays), away: !!req.ailleurs, items: await Promise.all(all.map(async (c) => ({ ...publicCountry(c), tarifs: await tarifsPublics(c) }))),
+    registrations: process.env.INSCRIPTIONS_FERMEES === '1' || req.pays.state !== 'open' ? 'closed' : 'open' });
+});
+
+// Marché d'un autre pays : lecture seule, sans nom ni contact des vendeurs
+const sansContact = (t) => t && t.replace(/https?:\/\/\S+|\S+@\S+|\+?\d(?:[\s.()-]*\d){6,}/g, '•••');
+const masquer = ({ shop_name, shop_slug, ...x }) => ({ ...x, title: sansContact(x.title) });
 
 // ---------- Catégories (menu principal) ----------
 r.get('/categories', async (_req, res) => {
   const rows = await db.many(
-    `SELECT c.id, c.slug, c.name, c.icon, c.is_shops,
-       coalesce(json_agg(json_build_object('id', s.id, 'slug', s.slug, 'name', s.name, 'items', s.items) ORDER BY s.position)
+    `SELECT c.id, c.slug, c.name, coalesce(c.name_en, c.name) "nameEn", c.icon, c.is_shops,
+       coalesce(json_agg(json_build_object('id', s.id, 'slug', s.slug, 'name', s.name, 'nameEn', coalesce(s.name_en, s.name), 'items', s.items, 'itemsEn', s.items_en) ORDER BY s.position)
          FILTER (WHERE s.id IS NOT NULL), '[]') subs
      FROM categories c LEFT JOIN subcategories s ON s.category_id = c.id AND NOT s.hidden
      GROUP BY c.id ORDER BY c.position`);
@@ -23,7 +35,7 @@ r.get('/categories', async (_req, res) => {
 });
 
 // ---------- Annonces ----------
-const CARD = `l.id, l.title, l.price_fcfa, l.condition, l.created_at, (l.featured_until > now()) featured, ${PROMO} promo_price_fcfa,
+const CARD = `l.id, l.title, l.price_fcfa, l.currency, l.condition, l.created_at, (l.featured_until > now()) featured, ${PROMO} promo_price_fcfa,
   sh.name shop_name, sh.slug shop_slug, sh.quarter, ${sellerRating} shop_rating,
   (SELECT url FROM listing_photos p WHERE p.listing_id = l.id ORDER BY position LIMIT 1) photo`;
 
@@ -38,13 +50,13 @@ r.get('/listings', async (req, res) => {
     promo: z.literal('1').optional(),
     page: z.coerce.number().int().min(1).default(1),
   }).parse(req.query);
-  const where = [VISIBLE]; const p = [];
+  const where = [VISIBLE, 'l.country = $1']; const p = [req.pays.code];
   const add = (sql, v) => { p.push(v); where.push(sql.replace('?', `$${p.length}`)); };
   if (q.q) add(`l.search @@ plainto_tsquery('french', ?)`, q.q);
   if (q.category) add('c.slug = ?', q.category);
   if (q.sub) add('s.slug = ?', q.sub);
   if (q.quarter) add('sh.quarter = ?', q.quarter);
-  if (q.shop) add('sh.slug = ?', q.shop);
+  if (q.shop && !req.ailleurs) add('sh.slug = ?', q.shop);
   if (q.min != null) add('l.price_fcfa >= ?', q.min);
   if (q.max != null) add('l.price_fcfa <= ?', q.max);
   if (q.condition) add('l.condition = ?', q.condition);
@@ -58,26 +70,30 @@ r.get('/listings', async (req, res) => {
     db.many(`SELECT ${CARD} ${from} ORDER BY ${order} LIMIT ${per} OFFSET ${(q.page - 1) * per}`, p),
     db.one(`SELECT count(*)::int n ${from}`, p),
   ]);
-  res.json({ items, total: total.n, page: q.page, pages: Math.max(1, Math.ceil(total.n / per)) });
+  res.json({ items: req.ailleurs ? items.map(masquer) : items, away: !!req.ailleurs, total: total.n, page: q.page, pages: Math.max(1, Math.ceil(total.n / per)) });
 });
 
 r.get('/listings/:id', async (req, res) => {
   if (!z.uuid().safeParse(req.params.id).success) throw notFound('Annonce introuvable.');
   const l = await db.one(
     `SELECT l.*, (l.featured_until > now()) featured, ${PROMO} promo_price_fcfa,
-       json_build_object('slug', s.slug, 'name', s.name) sub, json_build_object('slug', c.slug, 'name', c.name) category,
+       json_build_object('slug', s.slug, 'name', s.name, 'nameEn', coalesce(s.name_en, s.name)) sub, json_build_object('slug', c.slug, 'name', c.name, 'nameEn', coalesce(c.name_en, c.name)) category,
        json_build_object('id', sh.id, 'slug', sh.slug, 'name', sh.name, 'quarter', sh.quarter, 'ownerId', sh.owner_id, 'since', sh.created_at,
          'rating', ${sellerRating}) shop,
        (SELECT json_agg(url ORDER BY position) FROM listing_photos p WHERE p.listing_id = l.id) photos,
        (${VISIBLE}) visible
      FROM listings l JOIN shops sh ON sh.id = l.shop_id JOIN subcategories s ON s.id = l.subcategory_id JOIN categories c ON c.id = s.category_id
-     WHERE l.id = $1`, [req.params.id]);
+     WHERE l.id = $1 AND l.country = $2`, [req.params.id, req.pays.code]);
   const owner = l && req.user?.id === l.shop.ownerId;
   const staff = ['admin', 'moderator'].includes(req.user?.role);
   if (!l || (!l.visible && !owner && !staff)) throw notFound('Annonce introuvable.');
   if (!owner) db.query('UPDATE listings SET views = views + 1 WHERE id = $1', [l.id]).catch(() => {});
   delete l.search;
-  res.json({ listing: l });
+  if (req.ailleurs) {
+    const { quarter, rating, since } = l.shop;
+    Object.assign(l, { shop: { quarter, rating, since }, title: sansContact(l.title), description: sansContact(l.description), shop_id: undefined });
+  }
+  res.json({ listing: l, away: !!req.ailleurs });
 });
 
 const listingBody = z.object({
@@ -130,6 +146,11 @@ r.patch('/listings/:id', requireVerified, async (req, res) => {
   const sets = []; const p = [req.params.id, shop.id];
   for (const [k, c] of Object.entries(cols)) if (b[k] !== undefined && req.body[k] !== undefined) { p.push(b[k]); sets.push(`${c} = $${p.length}`); }
   if (!sets.length) throw bad('Aucune modification.');
+  // Annonce venue d'un autre pays : elle revient en ligne avec un prix local
+  if (b.priceFcfa !== undefined) sets.push('price_to_confirm = false');
+  else if (b.status === 'active' && await db.one('SELECT 1 FROM listings WHERE id = $1 AND shop_id = $2 AND price_to_confirm', [req.params.id, shop.id])) {
+    throw bad('Indiquez d’abord le prix de cette annonce dans votre nouveau pays.', 'price_to_confirm');
+  }
   const l = await db.one(`UPDATE listings SET ${sets.join(', ')}, updated_at = now() WHERE id = $1 AND shop_id = $2 AND status <> 'removed' RETURNING id, status`, p);
   if (!l) throw notFound('Annonce introuvable.');
   res.json({ listing: l });
@@ -144,14 +165,15 @@ r.delete('/listings/:id', requireVerified, async (req, res) => {
 
 // ---------- Boutiques ----------
 r.get('/shops', async (req, res) => {
+  if (req.ailleurs) return res.json({ items: [], away: true });
   const q = z.object({ quarter: z.string().optional(), universe: z.string().optional(), sort: z.enum(['popular', 'new', 'featured']).default('popular') }).parse(req.query);
-  const p = []; const where = [`sh.status = 'active'`, `EXISTS (SELECT 1 FROM subscriptions sb WHERE sb.shop_id = sh.id AND sb.status = 'active' AND sb.ends_at > now())`];
+  const p = [req.pays.code]; const where = ['sh.country = $1', `sh.status = 'active'`, `EXISTS (SELECT 1 FROM subscriptions sb WHERE sb.shop_id = sh.id AND sb.status = 'active' AND sb.ends_at > now())`];
   // Boutiques À La Une : boutiques ayant une campagne en cours
   if (q.sort === 'featured') where.push(`EXISTS (SELECT 1 FROM promotions pr WHERE pr.shop_id = sh.id AND pr.kind = 'campaign' AND pr.status = 'active' AND pr.ends_at > now())`);
   if (q.quarter) { p.push(q.quarter); where.push(`sh.quarter = $${p.length}`); }
   if (q.universe) { p.push(q.universe); where.push(`c.slug = $${p.length}`); }
   const items = await db.many(
-    `SELECT sh.id, sh.slug, sh.name, sh.description, sh.quarter, sh.banner, sh.created_at, c.name universe,
+    `SELECT sh.id, sh.slug, sh.name, sh.description, sh.quarter, sh.banner, sh.created_at, c.name universe, coalesce(c.name_en, c.name) universe_en,
        ${sellerRating} rating,
        (SELECT count(*)::int FROM listings l WHERE l.shop_id = sh.id AND l.status = 'active') listings
      FROM shops sh LEFT JOIN categories c ON c.id = sh.universe WHERE ${where.join(' AND ')}
@@ -162,29 +184,30 @@ r.get('/shops', async (req, res) => {
 r.get('/shops/:slug', async (req, res) => {
   const shop = await db.one(
     `SELECT sh.id, sh.slug, sh.name, sh.description, sh.quarter, sh.city, sh.banner, sh.created_at, sh.owner_id, sh.status,
-       u.first_name owner_first_name, (u.verification_status = 'verified') owner_verified, c.name universe, ${sellerRating} rating,
+       u.first_name owner_first_name, (u.verification_status = 'verified') owner_verified, c.name universe, coalesce(c.name_en, c.name) universe_en, ${sellerRating} rating,
        (SELECT count(*)::int FROM orders o WHERE o.seller_id = sh.owner_id AND o.status = 'completed') sales
-     FROM shops sh JOIN users u ON u.id = sh.owner_id LEFT JOIN categories c ON c.id = sh.universe WHERE sh.slug = $1`, [req.params.slug]);
-  if (!shop || shop.status !== 'active') throw notFound('Boutique introuvable.');
+     FROM shops sh JOIN users u ON u.id = sh.owner_id LEFT JOIN categories c ON c.id = sh.universe WHERE sh.slug = $1 AND sh.country = $2`, [req.params.slug, req.pays.code]);
+  if (!shop || req.ailleurs || shop.status !== 'active') throw notFound('Boutique introuvable.');
   const items = await receivedAs('seller', shop.owner_id, 200);
-  const reviews = items.slice(0, 10).map(({ id, rating, tags, comment, created_at, author }) => ({ id, rating, tags, comment, created_at, author }));
+  const reviews = items.slice(0, 10).map(({ id, rating, tags, comment, created_at, country, author }) => ({ id, rating, tags, comment, created_at, country, author }));
   res.json({ shop, reviews, summary: summary(items) });
 });
 
 // ---------- Publicité : bannières payantes (P25), toujours signalées comme telles ----------
 r.get('/ads', async (req, res) => {
   const q = z.object({ placement: z.enum(['home', 'category']).default('home'), category: z.string().optional(), quarter: z.string().optional() }).parse(req.query);
-  const p = [q.placement]; let extra = '';
+  if (req.ailleurs) return res.json({ items: [] });
+  const p = [q.placement, req.pays.code]; let extra = '';
   if (q.placement === 'category' && q.category) { p.push(q.category); extra += ` AND (pr.category_id IS NULL OR pr.category_id = (SELECT id FROM categories WHERE slug = $${p.length}))`; }
   if (q.quarter) { p.push(q.quarter); extra += ` AND (pr.quarter IS NULL OR pr.quarter = $${p.length})`; }
   const ads = await db.many(
     `SELECT pr.id, pr.title, pr.image_url, sh.name shop_name, sh.slug shop_slug FROM promotions pr JOIN shops sh ON sh.id = pr.shop_id
-     WHERE pr.kind = 'ad' AND pr.status = 'active' AND pr.ends_at > now() AND pr.placement = $1 ${extra} ORDER BY random() LIMIT 3`, p);
+     WHERE pr.kind = 'ad' AND pr.status = 'active' AND pr.ends_at > now() AND pr.placement = $1 AND pr.country = $2 ${extra} ORDER BY random() LIMIT 3`, p);
   if (ads.length) db.query('UPDATE promotions SET impressions = impressions + 1 WHERE id = ANY($1)', [ads.map((a) => a.id)]).catch(() => {});
   res.json({ items: ads });
 });
 r.post('/ads/:id/click', async (req, res) => {
-  const a = await db.one(`UPDATE promotions SET clicks = clicks + 1 WHERE id = $1 AND kind = 'ad' RETURNING (SELECT slug FROM shops WHERE id = shop_id) slug`, [req.params.id]);
+  const a = await db.one(`UPDATE promotions SET clicks = clicks + 1 WHERE id = $1 AND kind = 'ad' AND country = $2 RETURNING (SELECT slug FROM shops WHERE id = shop_id) slug`, [req.params.id, req.pays.code]);
   res.json({ to: a ? `/b/${a.slug}` : '/' });
 });
 

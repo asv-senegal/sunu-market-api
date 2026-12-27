@@ -9,7 +9,7 @@
     "start": "node --env-file-if-exists=.env src/index.js",
     "migrate": "node --env-file-if-exists=.env scripts/migrate.js",
     "seed": "node --env-file-if-exists=.env scripts/seed.js",
-    "controle": "node scripts/controle-code.mjs",
+    "controle": "node scripts/controle-code.mjs && node scripts/controle-traductions.mjs",
     "couverture": "node --env-file-if-exists=.env.test --test --test-concurrency=1 --experimental-test-coverage --test-coverage-lines=80 --test-coverage-include='src/**' test/*.test.js",
     "test": "node --env-file-if-exists=.env.test --test --test-concurrency=1 test/*.test.js",
     "create-admin": "node --env-file-if-exists=.env scripts/create-admin.js",

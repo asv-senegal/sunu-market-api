@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { z } from 'zod';
 import { db } from '../db.js';
-import { bad } from '../lib/http.js';
+import { bad, notFound } from '../lib/http.js';
 import { requireAuth, publicUser, signToken } from '../lib/auth.js';
 import { kycUpload, removeFile } from '../lib/upload.js';
 import { audit, notify } from '../lib/audit.js';
@@ -12,6 +12,9 @@ import { balance } from '../lib/credits.js';
 import { opened } from '../lib/reviews.js';
 import { triggerKycPrecheck } from '../lib/smia.js';
 import { NOTIF_GROUPS } from '../lib/audit.js';
+import { traduire } from '../lib/langue.js';
+import { accountsOf } from '../lib/comptes.js';
+import { publicCountry } from '../lib/pays.js';
 
 const r = Router();
 r.use(requireAuth);
@@ -26,13 +29,13 @@ r.get('/', async (req, res) => {
     [req.user.id]);
   const v = await db.one(`SELECT decided_at FROM verifications WHERE user_id = $1 AND status = 'approved' ORDER BY decided_at DESC LIMIT 1`, [req.user.id]);
   res.json({ user: { ...publicUser(req.user), verifiedAt: v?.decided_at || null }, shop: shop && { ...shop, subscription: sub && { kind: sub.kind, endsAt: sub.ends_at } }, unread: c,
-    credits: await balance(req.user.id) });
+    credits: await balance(req.user.id), country: publicCountry(req.pays), accounts: await accountsOf(req.user.person_id) });
 });
 
 r.patch('/', async (req, res) => {
-  const b = z.object({ quarter: z.string().trim().max(80).optional(), city: z.string().trim().max(60).optional() }).parse(req.body);
-  const u = await db.one('UPDATE users SET quarter = coalesce($2, quarter), city = coalesce($3, city), updated_at = now() WHERE id = $1 RETURNING *',
-    [req.user.id, b.quarter ?? null, b.city ?? null]);
+  const b = z.object({ quarter: z.string().trim().max(80).optional(), city: z.string().trim().max(60).optional(), language: z.enum(['fr', 'en']).optional() }).parse(req.body);
+  const u = await db.one('UPDATE users SET quarter = coalesce($2, quarter), city = coalesce($3, city), language = coalesce($4, language), updated_at = now() WHERE id = $1 RETURNING *',
+    [req.user.id, b.quarter ?? null, b.city ?? null, b.language ?? null]);
   res.json({ user: publicUser(u) });
 });
 
@@ -64,7 +67,8 @@ r.post('/verification', kycUpload.fields([{ name: 'document', maxCount: 1 }, { n
 });
 
 r.get('/notifications', async (req, res) => {
-  res.json({ items: await db.many('SELECT * FROM notifications WHERE user_id = $1 ORDER BY created_at DESC LIMIT 50', [req.user.id]) });
+  const items = await db.many('SELECT * FROM notifications WHERE user_id = $1 ORDER BY created_at DESC LIMIT 50', [req.user.id]);
+  res.json({ items: items.map((n) => ({ ...n, title: traduire(n.title, req.langue), body: traduire(n.body, req.langue) })) });
 });
 r.post('/notifications/read', async (req, res) => {
   await db.query('UPDATE notifications SET read_at = now() WHERE user_id = $1 AND read_at IS NULL', [req.user.id]);
@@ -74,7 +78,7 @@ r.post('/notifications/read', async (req, res) => {
 // Préférences de notification par groupe et par canal (P18)
 r.get('/notification-prefs', async (req, res) => {
   const p = (await db.one('SELECT prefs FROM notification_prefs WHERE user_id = $1', [req.user.id]))?.prefs || {};
-  res.json({ groups: Object.fromEntries(Object.entries(NOTIF_GROUPS).map(([k, g]) => [k, { label: g.label, ...g.def, ...(p[k] || {}) }])) });
+  res.json({ groups: Object.fromEntries(Object.entries(NOTIF_GROUPS).map(([k, g]) => [k, { label: traduire(g.label, req.langue), ...g.def, ...(p[k] || {}) }])) });
 });
 r.put('/notification-prefs', async (req, res) => {
   const ch = z.object({ app: z.boolean(), sms: z.boolean(), whatsapp: z.boolean() });
@@ -85,12 +89,16 @@ r.put('/notification-prefs', async (req, res) => {
 
 r.get('/favorites', async (req, res) => {
   res.json({ items: await db.many(
-    `SELECT l.id, l.title, l.price_fcfa, (SELECT url FROM listing_photos p WHERE p.listing_id = l.id ORDER BY position LIMIT 1) photo
+    `SELECT l.id, l.title, l.price_fcfa, l.currency, (SELECT url FROM listing_photos p WHERE p.listing_id = l.id ORDER BY position LIMIT 1) photo
      FROM favorites f JOIN listings l ON l.id = f.listing_id WHERE f.user_id = $1 ORDER BY f.created_at DESC`, [req.user.id]) });
 });
 r.post('/favorites/:listingId', async (req, res) => {
   const on = await db.one('DELETE FROM favorites WHERE user_id = $1 AND listing_id = $2 RETURNING 1', [req.user.id, req.params.listingId]);
-  if (!on) await db.query('INSERT INTO favorites (user_id, listing_id) VALUES ($1,$2) ON CONFLICT DO NOTHING', [req.user.id, req.params.listingId]);
+  if (!on) {
+    const l = await db.one('SELECT id FROM listings WHERE id = $1 AND country = $2', [req.params.listingId, req.pays.code]);
+    if (!l) throw notFound('Annonce introuvable.');
+    await db.query('INSERT INTO favorites (user_id, listing_id) VALUES ($1,$2) ON CONFLICT DO NOTHING', [req.user.id, l.id]);
+  }
   res.json({ favorite: !on });
 });
 
@@ -108,25 +116,27 @@ r.patch('/password', async (req, res) => {
 // Droit d'accès : copie lisible des données du membre. Les images d'identité ne sont jamais incluses (supprimées après décision).
 r.get('/export', async (req, res) => {
   const id = req.user.id;
-  const [shop, listings, orders, messages, reviews, reports, notifications, favorites, payments, credits] = await Promise.all([
-    db.one('SELECT name, slug, description, quarter, city, created_at FROM shops WHERE owner_id = $1', [id]),
-    db.many(`SELECT l.title, l.price_fcfa, l.stock, l.status, l.created_at FROM listings l JOIN shops s ON s.id = l.shop_id WHERE s.owner_id = $1 ORDER BY l.created_at`, [id]),
-    db.many(`SELECT ref, title_snapshot, total_fcfa, pay_method, delivery_mode, status, created_at, CASE WHEN buyer_id = $1 THEN 'achat' ELSE 'vente' END sens FROM orders WHERE buyer_id = $1 OR seller_id = $1 ORDER BY created_at`, [id]),
-    db.many(`SELECT m.body, m.created_at, (m.sender_id = $1) envoye FROM messages m JOIN conversations c ON c.id = m.conversation_id WHERE c.buyer_id = $1 OR c.seller_id = $1 ORDER BY m.created_at`, [id]),
-    db.many(`SELECT rating, tags, comment, created_at, CASE WHEN author_id = $1 THEN 'donné' ELSE 'reçu' END sens FROM reviews r WHERE author_id = $1 OR (target_id = $1 AND ${opened('r')})`, [id]),
-    db.many('SELECT ref, reason, details, status, decision, created_at FROM reports WHERE reporter_id = $1', [id]),
-    db.many('SELECT kind, title, body, created_at FROM notifications WHERE user_id = $1 ORDER BY created_at', [id]),
-    db.many('SELECT l.title, f.created_at FROM favorites f JOIN listings l ON l.id = f.listing_id WHERE f.user_id = $1', [id]),
-    db.many('SELECT ref, purpose, total_fcfa, status, created_at FROM payments WHERE user_id = $1 ORDER BY created_at', [id]),
-    db.many('SELECT delta, kind, note, created_at FROM credit_ledger WHERE user_id = $1 ORDER BY created_at', [id]),
+  // Comptes fermés par un déménagement : leurs données restent accessibles au membre
+  const ids = [id, ...(await db.many('SELECT id FROM users WHERE moved_to = $1', [id])).map((x) => x.id)];
+  const [shops, listings, orders, messages, reviews, reports, notifications, favorites, payments, credits] = await Promise.all([
+    db.many('SELECT name, slug, description, quarter, city, country, created_at FROM shops WHERE owner_id = ANY($1)', [ids]),
+    db.many(`SELECT l.title, l.price_fcfa, l.currency, l.stock, l.status, l.created_at FROM listings l JOIN shops s ON s.id = l.shop_id WHERE s.owner_id = ANY($1) ORDER BY l.created_at`, [ids]),
+    db.many(`SELECT ref, title_snapshot, total_fcfa, currency, pay_method, delivery_mode, status, created_at, CASE WHEN buyer_id = ANY($1) THEN 'achat' ELSE 'vente' END sens FROM orders WHERE buyer_id = ANY($1) OR seller_id = ANY($1) ORDER BY created_at`, [ids]),
+    db.many(`SELECT m.body, m.created_at, (m.sender_id = ANY($1)) envoye FROM messages m JOIN conversations c ON c.id = m.conversation_id WHERE c.buyer_id = ANY($1) OR c.seller_id = ANY($1) ORDER BY m.created_at`, [ids]),
+    db.many(`SELECT rating, tags, comment, created_at, CASE WHEN author_id = ANY($1) THEN 'donné' ELSE 'reçu' END sens FROM reviews r WHERE author_id = ANY($1) OR (target_id = ANY($1) AND ${opened('r')})`, [ids]),
+    db.many('SELECT ref, reason, details, status, decision, created_at FROM reports WHERE reporter_id = ANY($1)', [ids]),
+    db.many('SELECT kind, title, body, created_at FROM notifications WHERE user_id = ANY($1) ORDER BY created_at', [ids]),
+    db.many('SELECT l.title, f.created_at FROM favorites f JOIN listings l ON l.id = f.listing_id WHERE f.user_id = ANY($1)', [ids]),
+    db.many('SELECT ref, purpose, total_fcfa, currency, status, created_at FROM payments WHERE user_id = ANY($1) ORDER BY created_at', [ids]),
+    db.many('SELECT delta, kind, note, created_at FROM credit_ledger WHERE user_id = ANY($1) ORDER BY created_at', [ids]),
   ]);
-  const v = await db.many('SELECT doc_type, status, submitted_at, decided_at FROM verifications WHERE user_id = $1', [id]);
+  const v = await db.many('SELECT doc_type, status, submitted_at, decided_at FROM verifications WHERE user_id = ANY($1)', [ids]);
   await audit(id, 'data.exported', `user:${id}`, {});
   res.setHeader('Content-Disposition', 'attachment; filename="mes-donnees-tsena-market.json"');
   res.json({
     exporteLe: new Date().toISOString(),
     cadre: 'Loi n° 2008-12 sur la protection des données à caractère personnel (Sénégal). Les images de vérification sont supprimées après la décision.',
-    profil: publicUser(req.user), verifications: v, boutique: shop, annonces: listings, commandes: orders, messages, avis: reviews,
+    profil: publicUser(req.user), verifications: v, boutique: shops[0] || null, boutiques: shops, comptesParPays: await accountsOf(req.user.person_id), annonces: listings, commandes: orders, messages, avis: reviews,
     signalements: reports, notifications, favoris: favorites, paiements: payments, creditsSmIa: credits,
   });
 });
