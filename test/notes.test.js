@@ -88,3 +88,13 @@ test('la session dure 7 jours et se ferme quand le mot de passe change', async (
   const none = jwt.sign({ sub: buyer }, '', { algorithm: 'none' });
   assert.equal((await me(none)).status, 401, 'jeton sans signature refusé');
 });
+
+test('un envoi illisible, trop lourd ou à une adresse inconnue reçoit une réponse claire, sans détail technique', async () => {
+  const send = (body) => request(app).post('/api/auth/login').set('Content-Type', 'application/json').send(body);
+  const broken = await send('{mal');
+  assert.deepEqual([broken.status, broken.body.code], [400, 'bad_json']);
+  const heavy = await send(JSON.stringify({ phone: 'a'.repeat(250_000) }));
+  assert.deepEqual([heavy.status, heavy.body.code], [413, 'too_large']);
+  const unknown = await request(app).get('/inconnu');
+  assert.deepEqual([unknown.status, unknown.body.error], [404, 'Adresse inconnue.']);
+});

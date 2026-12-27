@@ -16,6 +16,9 @@ export function errorHandler(err, req, res, _next) {
   }
   if (err instanceof HttpError) return res.status(err.status).json({ error: err.message, code: err.code });
   if (err?.code === 'LIMIT_FILE_SIZE') return res.status(400).json({ error: 'Fichier trop lourd (5 Mo maximum).', code: 'file_size' });
+  // Corps de requête refusé par Express : trop lourd, ou illisible
+  if (err?.type === 'entity.too.large') return res.status(413).json({ error: 'Envoi trop lourd.', code: 'too_large' });
+  if (err?.type === 'entity.parse.failed') return res.status(400).json({ error: 'Requête illisible.', code: 'bad_json' });
   console.error(err);
   res.status(500).json({ error: 'Erreur interne. Réessayez dans un instant.', code: 'internal' });
 }

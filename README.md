@@ -24,7 +24,7 @@ npm run dev               # http://localhost:4000
 | `npm run dev` | Développement (redémarre à chaque modification) |
 | `npm run demo` | API + simulateur Tsena IA local, sans clé Anthropic |
 | `npm start` | Production |
-| `npm test` | 15 tests de bout en bout (base dédiée, voir `.env.test.example`) |
+| `npm test` | 16 tests de bout en bout (base dédiée, voir `.env.test.example`) |
 | `npm run couverture` | Les mêmes tests, avec la part de code couverte ; échoue sous 80 % |
 | `npm run controle` | Cherche une clé, un mot de passe ou un ancien nom oublié dans le code |
 | `npm run controle` | Cherche une clé, un mot de passe ou un ancien nom oublié dans le code |

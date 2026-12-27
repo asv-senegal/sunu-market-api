@@ -41,6 +41,7 @@ export function createApp() {
   api.use('/', social);     // /conversations, /orders, /reports
   api.use(() => { throw notFound('Route inconnue.'); });
   app.use('/api', api);
+  app.use(() => { throw notFound('Adresse inconnue.'); });
   app.use(errorHandler);
   return app;
 }
