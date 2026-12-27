@@ -11,6 +11,7 @@ import { controleAutomatique, decider } from '../lib/identite.js';
 import { budget } from '../lib/depenses.js';
 import { markPaid, purposeLabel } from '../lib/payments.js';
 import { ratingOf } from '../lib/reviews.js';
+import { supprimerProvisoires } from '../lib/provisoires.js';
 import { clearSettingsCache, settings } from '../lib/settings.js';
 import { normalizePhone } from '../lib/text.js';
 import { traduire } from '../lib/langue.js';
@@ -36,20 +37,21 @@ r.get('/me', async (req, res) => res.json({ role: req.user.role, perms: await pe
 r.get('/stats', async (req, res) => {
   const z = [req.zone.code];
   const k = await db.one(
-    `SELECT (SELECT count(*)::int FROM users WHERE country = $1 AND verification_status = 'verified' AND status NOT IN ('moved','deleted')) verified_users,
-            (SELECT count(*)::int FROM users WHERE country = $1 AND status NOT IN ('moved','deleted')) users,
+    `SELECT (SELECT count(*)::int FROM users u WHERE country = $1 AND NOT EXISTS (SELECT 1 FROM shops sp WHERE sp.owner_id = u.id AND sp.provisional) AND verification_status = 'verified' AND status NOT IN ('moved','deleted')) verified_users,
+            (SELECT count(*)::int FROM users u WHERE country = $1 AND NOT EXISTS (SELECT 1 FROM shops sp WHERE sp.owner_id = u.id AND sp.provisional) AND status NOT IN ('moved','deleted')) users,
             (SELECT count(*)::int FROM verifications JOIN users vu ON vu.id = user_id AND vu.country = $1 WHERE verifications.status = 'pending') pending_verifications,
-            (SELECT count(*)::int FROM shops WHERE country = $1 AND status NOT IN ('moved','deleted')) shops,
+            (SELECT count(*)::int FROM shops WHERE country = $1 AND NOT provisional AND status NOT IN ('moved','deleted')) shops,
+            (SELECT count(*)::int FROM shops WHERE country = $1 AND provisional) provisional_shops,
             (SELECT count(*)::int FROM subscriptions WHERE country = $1 AND kind = 'annual' AND status = 'active' AND ends_at > now()) paying_shops,
-            (SELECT count(*)::int FROM subscriptions WHERE country = $1 AND kind = 'trial' AND status = 'active' AND ends_at > now()) trial_shops,
+            (SELECT count(*)::int FROM subscriptions sb JOIN shops sp ON sp.id = sb.shop_id AND NOT sp.provisional WHERE sb.country = $1 AND sb.kind = 'trial' AND sb.status = 'active' AND sb.ends_at > now()) trial_shops,
             (SELECT count(*)::int FROM payments WHERE country = $1 AND status = 'pending' AND provider = 'manual') pending_payments,
-            (SELECT count(*)::int FROM listings WHERE country = $1 AND status = 'active') active_listings,
+            (SELECT count(*)::int FROM listings l JOIN shops sp ON sp.id = l.shop_id AND NOT sp.provisional WHERE l.country = $1 AND l.status = 'active') active_listings,
             (SELECT count(*)::int FROM reports WHERE country = $1 AND status = 'open') open_reports,
             (SELECT count(*)::int FROM orders WHERE country = $1 AND created_at > now() - interval '30 days') orders_30d,
             (SELECT coalesce(sum(total_fcfa),0)::int FROM payments WHERE country = $1 AND status = 'paid' AND paid_at > date_trunc('month', now())) revenue_month,
             (SELECT coalesce(sum(CASE WHEN purpose = 'credits' THEN commission_fcfa ELSE total_fcfa END),0)::int FROM payments WHERE country = $1 AND status = 'paid'
                AND paid_at BETWEEN date_trunc('month', now()) - interval '1 month' AND date_trunc('month', now())) revenue_prev,
-            (SELECT count(*)::int FROM users WHERE country = $1 AND verification_status = 'verified' AND status NOT IN ('moved','deleted') AND updated_at > now() - interval '30 days') verified_30d,
+            (SELECT count(*)::int FROM users u WHERE country = $1 AND NOT EXISTS (SELECT 1 FROM shops sp WHERE sp.owner_id = u.id AND sp.provisional) AND verification_status = 'verified' AND status NOT IN ('moved','deleted') AND updated_at > now() - interval '30 days') verified_30d,
             (SELECT count(DISTINCT rp.target_id)::int FROM reports rp WHERE rp.country = $1 AND rp.target_type = 'listing' AND rp.status = 'open') flagged_listings,
             (SELECT count(*)::int FROM reports WHERE country = $1 AND status = 'open' AND created_at < now() - interval '48 hours') late_reports,
             (SELECT count(*)::int FROM subscriptions WHERE country = $1 AND kind = 'trial' AND status = 'active' AND ends_at BETWEEN now() AND now() + interval '7 days') trials_ending,
@@ -101,8 +103,8 @@ r.get('/search', async (req, res) => {
 // Rapport mensuel exportable (bouton « Exporter Le Rapport » du tableau de bord)
 r.get('/report.csv', requirePerm('export'), async (req, res) => {
   const m = await revenueSeries(req.zone.code);
-  const k = await db.one(`SELECT (SELECT count(*)::int FROM users WHERE country = $1 AND verification_status = 'verified' AND status NOT IN ('moved','deleted')) verified,
-     (SELECT count(*)::int FROM shops WHERE country = $1) shops, (SELECT count(*)::int FROM listings WHERE country = $1 AND status = 'active') listings,
+  const k = await db.one(`SELECT (SELECT count(*)::int FROM users u WHERE country = $1 AND NOT EXISTS (SELECT 1 FROM shops sp WHERE sp.owner_id = u.id AND sp.provisional) AND verification_status = 'verified' AND status NOT IN ('moved','deleted')) verified,
+     (SELECT count(*)::int FROM shops WHERE country = $1 AND NOT provisional) shops, (SELECT count(*)::int FROM listings l JOIN shops sp ON sp.id = l.shop_id AND NOT sp.provisional WHERE l.country = $1 AND l.status = 'active') listings,
      (SELECT count(*)::int FROM reports WHERE country = $1 AND created_at > date_trunc('month', now())) reports,
      (SELECT count(*)::int FROM orders WHERE country = $1 AND created_at > date_trunc('month', now())) orders`, [req.zone.code]);
   const rows = [['Indicateur', 'Valeur'], ['Comptes vérifiés', k.verified], ['Boutiques', k.shops], ['Annonces en ligne', k.listings],
@@ -172,6 +174,13 @@ r.get('/shops', requirePerm('moderate'), async (req, res) => {
        (SELECT count(*)::int FROM listings l WHERE l.shop_id = sh.id AND l.status = 'active') listings,
        (SELECT count(*)::int FROM reports rp WHERE rp.reported_user_id = sh.owner_id) reports
      FROM shops sh JOIN users u ON u.id = sh.owner_id WHERE sh.country = $1 ORDER BY sh.created_at DESC LIMIT 300`, [req.zone.code]) });
+});
+
+// Boutiques provisoires : toutes retirées d'un geste, avec leurs comptes et leurs annonces
+r.post('/provisoires/supprimer', requirePerm('settings'), async (req, res) => {
+  const n = await db.tx((t) => supprimerProvisoires(t, req.zone.code));
+  await audit(req.user.id, 'shops.provisional_removed', `country:${req.zone.code}`, { shops: n });
+  res.json({ removed: n });
 });
 
 r.post('/shops/:id/status', requirePerm('moderate'), async (req, res) => {

@@ -27,7 +27,8 @@ async function comptes(at) {
       await t.query(`UPDATE negotiations SET status = 'stopped', updated_at = now() WHERE (buyer_id = $1 OR seller_id = $1) AND status IN ('running','agreed')`, [id]);
       for (const table of ['missions', 'ai_actions', 'ai_messages', 'ai_settings', 'notifications', 'notification_prefs', 'favorites', 'idempotency_keys']) await t.query(`DELETE FROM ${table} WHERE user_id = $1`, [id]);
       await t.query(`UPDATE listings SET status = 'removed' WHERE shop_id IN (SELECT id FROM shops WHERE owner_id = $1)`, [id]);
-      await t.query(`UPDATE shops SET status = 'moved', name = 'Boutique supprimée', slug = 'supprimee-' || id, description = NULL, quarter = NULL, banner = NULL, hours = NULL, meeting_place = NULL WHERE owner_id = $1`, [id]);
+      await t.query(`UPDATE shops SET status = 'moved', name = 'Boutique supprimée', slug = 'supprimee-' || id, description = NULL, quarter = NULL, banner = NULL, hours = NULL, meeting_place = NULL,
+         region = NULL, commune = NULL, address = NULL, lat = NULL, lng = NULL, logo = NULL, theme = '{}', delivery_zones = '[]' WHERE owner_id = $1`, [id]);
       // Le nom, le numéro et le mot de passe disparaissent ; la ligne reste pour les commandes et paiements encore à conserver
       await t.query(
         `UPDATE users SET status = 'deleted', deleted_at = $2, first_name = 'Compte', last_name = 'supprimé', phone = 'supprime-' || id, password_hash = '', quarter = NULL, city = '',
