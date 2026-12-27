@@ -1,5 +1,5 @@
 {
-  "name": "sunu-market-api",
+  "name": "tsena-market-api",
   "version": "0.2.0",
   "private": true,
   "type": "module",
@@ -9,6 +9,8 @@
     "start": "node --env-file-if-exists=.env src/index.js",
     "migrate": "node --env-file-if-exists=.env scripts/migrate.js",
     "seed": "node --env-file-if-exists=.env scripts/seed.js",
+    "controle": "node scripts/controle-code.mjs",
+    "couverture": "node --env-file-if-exists=.env.test --test --test-concurrency=1 --experimental-test-coverage --test-coverage-lines=80 --test-coverage-include='src/**' test/*.test.js",
     "test": "node --env-file-if-exists=.env.test --test --test-concurrency=1 test/*.test.js",
     "create-admin": "node --env-file-if-exists=.env scripts/create-admin.js",
     "mock-ai": "node scripts/mock-anthropic.js 4100",
@@ -36,7 +38,7 @@
   "devDependencies": {
     "supertest": "^7.3.2"
   },
-  "description": "API de Sunu-Market (Express, PostgreSQL, SM-IA)",
+  "description": "API de Tsena Market (Express, PostgreSQL, Tsena IA)",
   "engines": {
     "node": ">=22"
   }

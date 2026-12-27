@@ -1,4 +1,4 @@
-// SM-IA : client de l'API Anthropic (Messages), facturation au token en crédits, garde-fous.
+// Tsena IA : client de l'API Anthropic (Messages), facturation au token en crédits, garde-fous.
 // La clé ANTHROPIC_API_KEY reste côté serveur. Chaque commerçant paie ses propres crédits ;
 // la modération et le pré-contrôle d'identité sont payés par la plateforme.
 import fs from 'node:fs/promises';
@@ -12,7 +12,7 @@ const API = () => process.env.ANTHROPIC_BASE_URL || 'https://api.anthropic.com';
 const pending = new Set();
 // Permet aux tests d'attendre la fin des traitements en arrière-plan
 export const idle = () => Promise.allSettled([...pending]);
-const background = (p) => { pending.add(p); p.catch((e) => console.error('[SM-IA]', e.message)).finally(() => pending.delete(p)); };
+const background = (p) => { pending.add(p); p.catch((e) => console.error('[Tsena IA]', e.message)).finally(() => pending.delete(p)); };
 
 export async function aiSettings(userId) {
   return (await db.one('SELECT * FROM ai_settings WHERE user_id = $1', [userId]))
@@ -22,8 +22,8 @@ export async function aiSettings(userId) {
 const unavailable = (m) => new HttpError(503, m, 'smia_unavailable');
 
 // Réponse inutilisable (refus du modèle, ou réponse coupée) : rien n'est débité au commerçant
-const refused = () => new HttpError(422, 'SM-IA ne peut pas traiter cette demande. Reformulez-la. Aucun crédit n’a été débité.', 'smia_refused');
-const truncated = () => new HttpError(502, 'La réponse de SM-IA a été interrompue. Aucun crédit n’a été débité. Réessayez avec une demande plus courte.', 'smia_truncated');
+const refused = () => new HttpError(422, 'Tsena IA ne peut pas traiter cette demande. Reformulez-la. Aucun crédit n’a été débité.', 'smia_refused');
+const truncated = () => new HttpError(502, 'La réponse de Tsena IA a été interrompue. Aucun crédit n’a été débité. Réessayez avec une demande plus courte.', 'smia_truncated');
 
 // Appel unique au modèle, avec contrôle du solde, du plafond quotidien et journalisation du coût réel.
 // Claude Haiku 5.5 réfléchit avant de répondre et cette réflexion compte dans max_tokens :
@@ -31,17 +31,17 @@ const truncated = () => new HttpError(502, 'La réponse de SM-IA a été interro
 // Un appel qui force un outil (toolChoice) répond directement, sans réflexion.
 export async function callClaude({ userId = null, feature, system, messages, tools, toolChoice, maxTokens = 1200 }) {
   const s = await settings();
-  if (!s.smia_enabled) throw unavailable('SM-IA est temporairement coupé par l’administration.');
-  if (!process.env.ANTHROPIC_API_KEY) throw unavailable('SM-IA n’est pas encore configuré sur ce serveur.');
+  if (!s.smia_enabled) throw unavailable('Tsena IA est temporairement coupé par l’administration.');
+  if (!process.env.ANTHROPIC_API_KEY) throw unavailable('Tsena IA n’est pas encore configuré sur ce serveur.');
   const p = await pricing();
   const chars = JSON.stringify([system, messages, tools || []]).length;
   const reserve = estimate(chars, maxTokens, p);
   if (userId) {
     const st = await aiSettings(userId);
-    if (!st.enabled) throw new HttpError(403, 'Vous avez coupé SM-IA. Réactivez-le dans l’Assistant SM-IA.', 'smia_off');
+    if (!st.enabled) throw new HttpError(403, 'Vous avez coupé Tsena IA. Réactivez-le dans l’Assistant Tsena IA.', 'smia_off');
     const [bal, today] = await Promise.all([balance(userId), usedToday(userId)]);
     if (bal < reserve) throw insufficient(reserve, bal);
-    if (today + reserve > st.daily_credit_cap) throw new HttpError(429, `Limite quotidienne de ${st.daily_credit_cap} crédits atteinte. Modifiez-la dans l’Assistant SM-IA.`, 'daily_cap');
+    if (today + reserve > st.daily_credit_cap) throw new HttpError(429, `Limite quotidienne de ${st.daily_credit_cap} crédits atteinte. Modifiez-la dans l’Assistant Tsena IA.`, 'daily_cap');
   }
   const model = s.smia_model || 'claude-haiku-5-5';
   const effort = s.smia_effort === undefined ? 'low' : s.smia_effort;
@@ -75,7 +75,7 @@ export async function callClaude({ userId = null, feature, system, messages, too
   if (error) {
     // Journalisé hors transaction : l'erreur levée ensuite ne doit pas effacer la trace (ni le coût réel)
     await logCall(db);
-    throw failure ? failure() : new HttpError(502, 'SM-IA n’a pas pu répondre. Aucun crédit n’a été débité. Réessayez dans un instant.', 'smia_error');
+    throw failure ? failure() : new HttpError(502, 'Tsena IA n’a pas pu répondre. Aucun crédit n’a été débité. Réessayez dans un instant.', 'smia_error');
   }
   return db.tx(async (t) => {
     const call = await logCall(t);
@@ -98,7 +98,7 @@ const LISTING_TOOL = {
 export async function describeListing(userId, input) {
   const r = await callClaude({
     userId, feature: 'description', maxTokens: 800, tools: [LISTING_TOOL], toolChoice: { type: 'tool', name: 'ecrire_annonce' },
-    system: `Tu es SM-IA, l’assistant de rédaction des commerçants de Sunu-Market (marketplace de Dakar). ${STYLE} Rédige une annonce claire, honnête et vendeuse, uniquement à partir des informations fournies. Mentionne l’état réel. Pas d’allégation médicale, pas de superlatifs invérifiables.`,
+    system: `Tu es Tsena IA, l’assistant de rédaction des commerçants de Tsena Market (marketplace de Dakar). ${STYLE} Rédige une annonce claire, honnête et vendeuse, uniquement à partir des informations fournies. Mentionne l’état réel. Pas d’allégation médicale, pas de superlatifs invérifiables.`,
     messages: [{ role: 'user', content: `Catégorie : ${input.category || 'non précisée'}\nTitre proposé : ${input.title || ''}\nÉtat : ${input.condition || ''}\nNotes du commerçant : ${input.notes || ''}` }],
   });
   const out = r.tools[0]?.input || {};
@@ -118,7 +118,7 @@ export async function improveListing(userId, listing) {
   return a;
 }
 
-// ---------- Assistant SM-IA (P27) ----------
+// ---------- Assistant Tsena IA (P27) ----------
 const PROPOSE_TOOL = {
   name: 'proposer_action',
   description: 'Propose une action au commerçant. Rien n’est exécuté ni payé sans son accord explicite.',
@@ -148,7 +148,7 @@ export async function assistantChat(userId, text) {
   const s = await settings();
   const r = await callClaude({
     userId, feature: 'assistant', maxTokens: 1500, tools: [PROPOSE_TOOL],
-    system: `Tu es SM-IA, le conseiller personnel d’un commerçant sur Sunu-Market, marketplace de Dakar sans commission sur les ventes (le paiement se fait directement entre membres). ${STYLE}
+    system: `Tu es Tsena IA, le conseiller personnel d’un commerçant sur Tsena Market, marketplace de Dakar sans commission sur les ventes (le paiement se fait directement entre membres). ${STYLE}
 Niveau d’autonomie choisi : ${st.autonomy} (1 = tu conseilles et proposes ; 2 = tu prépares des brouillons ; 3 = textes d’annonces appliqués seuls, jamais les prix, annulations ni dépenses).
 Tu peux proposer une mise en avant ou une campagne (payantes, jamais lancées sans accord), une nouvelle rédaction d’annonce ou un changement de prix (toujours soumis à accord), via l’outil proposer_action. Maximum deux propositions par réponse. Sois bref (6 phrases maximum).
 Date : ${new Date().toLocaleDateString('fr-FR', { timeZone: 'Africa/Dakar', dateStyle: 'full' })}. Tarifs de visibilité fixés : ${s.featured_price_per_day_fcfa ? 'oui' : 'non, ne cite aucun prix'}.
@@ -173,7 +173,7 @@ Données de la boutique « ${shop?.name || 'non créée'} » : ${JSON.stringify(
   return { credits: r.credits, proposals };
 }
 
-// ---------- SM-IA Commandes : réponses automatiques dans SM-Chat (P24) ----------
+// ---------- Tsena IA Commandes : réponses automatiques dans Tsena Chat (P24) ----------
 export function triggerChatbot(conversationId) { background(runChatbot(conversationId)); }
 
 async function runChatbot(conversationId) {
@@ -189,7 +189,7 @@ async function runChatbot(conversationId) {
   const bal = await balance(c.seller_id);
   if (bal < st.min_balance_stop) {
     const recent = await db.one(`SELECT 1 FROM notifications WHERE user_id = $1 AND kind = 'smia_low' AND created_at > now() - interval '24 hours'`, [c.seller_id]);
-    if (!recent) await notify(c.seller_id, 'smia_low', 'SM-IA En Pause : Solde Bas', `Votre solde (${bal} crédits) est sous votre seuil de ${st.min_balance_stop}. Rechargez pour réactiver les réponses automatiques.`, '/ma-boutique/sm-ia/recharger');
+    if (!recent) await notify(c.seller_id, 'smia_low', 'Tsena IA En Pause : Solde Bas', `Votre solde (${bal} crédits) est sous votre seuil de ${st.min_balance_stop}. Rechargez pour réactiver les réponses automatiques.`, '/ma-boutique/tsena-ia/recharger');
     return;
   }
   const info = await db.one(
@@ -207,16 +207,16 @@ async function runChatbot(conversationId) {
   try {
     r = await callClaude({
       userId: c.seller_id, feature: 'chatbot', maxTokens: 1000, tools,
-      system: `Tu es SM-IA, l’assistant de la boutique « ${info?.shop} » sur Sunu-Market (Dakar). Tu réponds dans SM-Chat à la place du commerçant ${c.seller_first}, qui est absent. ${STYLE}
-Règles strictes : utilise uniquement les informations de l’annonce ci-dessous ; ne négocie jamais le prix, n’accorde aucune remise, n’annule rien, ne promets aucun remboursement (Sunu-Market n’encaisse pas les paiements, ils se font directement à la remise) ; transmets ces demandes au commerçant. Conseille de payer à la remise après vérification. Réponse courte (3 phrases maximum).
+      system: `Tu es Tsena IA, l’assistant de la boutique « ${info?.shop} » sur Tsena Market (Dakar). Tu réponds dans Tsena Chat à la place du commerçant ${c.seller_first}, qui est absent. ${STYLE}
+Règles strictes : utilise uniquement les informations de l’annonce ci-dessous ; ne négocie jamais le prix, n’accorde aucune remise, n’annule rien, ne promets aucun remboursement (Tsena Market n’encaisse pas les paiements, ils se font directement à la remise) ; transmets ces demandes au commerçant. Conseille de payer à la remise après vérification. Réponse courte (3 phrases maximum).
 ${st.perm_answer ? '' : 'Tu ne réponds pas aux questions : transmets-les au commerçant et indique à l’acheteur qu’il sera recontacté.'}
 Annonce : ${JSON.stringify(info)}
 Commandes en cours dans cette conversation : ${JSON.stringify(orders)}
 Créneaux et lieux de remise du commerçant : ${st.meeting_info || 'non précisés : propose de convenir du lieu avec le commerçant'}`,
-      messages: [{ role: 'user', content: `Conversation :\n${transcript}\n\nRédige la réponse de SM-IA au dernier message de l’acheteur, et utilise les outils si nécessaire.` }],
+      messages: [{ role: 'user', content: `Conversation :\n${transcript}\n\nRédige la réponse de Tsena IA au dernier message de l’acheteur, et utilise les outils si nécessaire.` }],
     });
   } catch (e) {
-    if (e.code === 'credits_insufficient' || e.code === 'daily_cap') await notify(c.seller_id, 'smia_low', 'SM-IA En Pause', e.message, '/ma-boutique/sm-ia');
+    if (e.code === 'credits_insufficient' || e.code === 'daily_cap') await notify(c.seller_id, 'smia_low', 'Tsena IA En Pause', e.message, '/ma-boutique/tsena-ia');
     return;
   }
   const share = Math.max(1, Math.round(r.credits / Math.max(1, r.tools.length + 1)));
@@ -228,11 +228,11 @@ Créneaux et lieux de remise du commerçant : ${st.meeting_info || 'non précis�
         const ok = o && o.status === 'new' && o.total_fcfa <= maxOrder && (o.stock ?? 0) >= o.quantity;
         if (ok) {
           await t.query(`UPDATE orders SET status = 'accepted', updated_at = now() WHERE id = $1`, [o.id]);
-          await t.query(`INSERT INTO messages (conversation_id, sender_id, kind, body, order_id) VALUES ($1,NULL,'system',$2,$3)`, [c.id, `Commande ${o.ref} acceptée par SM-IA, dans les limites fixées par le commerçant.`, o.id]);
+          await t.query(`INSERT INTO messages (conversation_id, sender_id, kind, body, order_id) VALUES ($1,NULL,'system',$2,$3)`, [c.id, `Commande ${o.ref} acceptée par Tsena IA, dans les limites fixées par le commerçant.`, o.id]);
           await notify(c.buyer_id, 'order', `Commande ${o.ref}`, 'Commande acceptée.', `/commandes/${o.id}`, t);
-          await notify(c.seller_id, 'smia', 'SM-IA A Accepté Une Commande', `${o.ref} au prix affiché (${o.total_fcfa} FCFA).`, '/ma-boutique/commandes', t);
+          await notify(c.seller_id, 'smia', 'Tsena IA A Accepté Une Commande', `${o.ref} au prix affiché (${o.total_fcfa} FCFA).`, '/ma-boutique/commandes', t);
         } else if (o) {
-          await notify(c.seller_id, 'smia', 'Commande À Valider', `SM-IA n’a pas pu accepter ${o.ref} seul (limite, stock ou état). Votre accord est requis.`, '/ma-boutique/commandes', t);
+          await notify(c.seller_id, 'smia', 'Commande À Valider', `Tsena IA n’a pas pu accepter ${o.ref} seul (limite, stock ou état). Votre accord est requis.`, '/ma-boutique/commandes', t);
         }
         await t.query(`INSERT INTO ai_actions (user_id, source, kind, status, summary, payload, credits, conversation_id, order_id) VALUES ($1,'chatbot','accept_order',$2,$3,$4,$5,$6,$7)`,
           [c.seller_id, ok ? 'done' : 'blocked', ok ? `Commande ${o.ref} acceptée, stock vérifié` : `Acceptation bloquée (limite ou stock), transmise à vous`, i, share, c.id, o?.id || null]);
@@ -264,13 +264,13 @@ async function moderate(listingId) {
   const r = await callClaude({
     feature: 'moderation', maxTokens: 400, toolChoice: { type: 'tool', name: 'resultat' },
     tools: [{ name: 'resultat', description: 'Résultat de la modération', input_schema: { type: 'object', properties: { verdict: { type: 'string', enum: ['ok', 'a_verifier'] }, motifs: { type: 'array', items: { type: 'string' } } }, required: ['verdict'] } }],
-    system: `Tu modères les annonces de Sunu-Market (Dakar). Articles interdits : ${JSON.stringify(s.prohibited_items)}. Signale aussi les allégations médicales ou de santé, les contrefaçons manifestes et les contenus trompeurs. En cas de doute, « a_verifier ». Ta décision n’est qu’un avis : un modérateur humain tranche.`,
+    system: `Tu modères les annonces de Tsena Market (Dakar). Articles interdits : ${JSON.stringify(s.prohibited_items)}. Signale aussi les allégations médicales ou de santé, les contrefaçons manifestes et les contenus trompeurs. En cas de doute, « a_verifier ». Ta décision n’est qu’un avis : un modérateur humain tranche.`,
     messages: [{ role: 'user', content: `Sous-catégorie : ${l.sub}\nTitre : ${l.title}\nDescription : ${l.description}` }],
   });
   const v = r.tools[0]?.input || {};
   if (v.verdict === 'a_verifier') {
     await db.query(`INSERT INTO reports (reporter_id, target_type, target_id, reason, details, reported_user_id) VALUES (NULL,'listing',$1,'prohibited',$2,$3)`,
-      [l.id, `Signalement automatique SM-IA : ${(v.motifs || []).join(' ; ') || 'à vérifier'}`, l.owner_id]);
+      [l.id, `Signalement automatique Tsena IA : ${(v.motifs || []).join(' ; ') || 'à vérifier'}`, l.owner_id]);
     await db.query(`INSERT INTO ai_actions (user_id, source, kind, status, summary, payload, listing_id) VALUES (NULL,'moderation','listing_check','flagged',$1,$2,$3)`,
       [`« ${l.title} » : ${(v.motifs || []).join(', ') || 'à vérifier'}`, v, l.id]);
   }

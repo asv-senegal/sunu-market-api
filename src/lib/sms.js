@@ -25,7 +25,7 @@ export async function sendSms(phone, text) {
   if (p === 'http') {
     const r = await fetch(process.env.SMS_HTTP_URL, {
       method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${process.env.SMS_HTTP_TOKEN}` },
-      body: JSON.stringify({ to: phone, from: process.env.SMS_SENDER || 'SunuMarket', text }),
+      body: JSON.stringify({ to: phone, from: process.env.SMS_SENDER || 'TsenaMarket', text }),
     });
     return { ok: r.ok };
   }
@@ -34,7 +34,7 @@ export async function sendSms(phone, text) {
     const r = await fetch(`https://api.orange.com/smsmessaging/v1/outbound/${encodeURIComponent(sender)}/requests`, {
       method: 'POST',
       headers: { Authorization: `Bearer ${await orangeAuth()}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ outboundSMSMessageRequest: { address: `tel:${phone}`, senderAddress: sender, senderName: 'SunuMarket', outboundSMSTextMessage: { message: text } } }),
+      body: JSON.stringify({ outboundSMSMessageRequest: { address: `tel:${phone}`, senderAddress: sender, senderName: 'TsenaMarket', outboundSMSTextMessage: { message: text } } }),
     });
     return { ok: r.ok };
   }

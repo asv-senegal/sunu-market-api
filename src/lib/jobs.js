@@ -16,7 +16,7 @@ const dateFr = (d) => new Date(d).toLocaleDateString('fr-FR', { timeZone: 'Afric
 // Exécute fn seulement si aucun autre serveur ne tient le verrou de cette tâche
 async function exclusive(name, fn) {
   return db.tx(async (t) => {
-    const { ok } = await t.one('SELECT pg_try_advisory_xact_lock(hashtext($1)) ok', [`sunu:${name}`]);
+    const { ok } = await t.one('SELECT pg_try_advisory_xact_lock(hashtext($1)) ok', [`tsena:${name}`]);
     return ok ? fn(t) : { skipped: true };
   });
 }

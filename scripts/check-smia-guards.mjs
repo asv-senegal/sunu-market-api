@@ -1,4 +1,4 @@
-// Vérifie les garde-fous de SM-IA contre le simulateur local (aucun crédit débité : appels « plateforme »).
+// Vérifie les garde-fous de Tsena IA contre le simulateur local (aucun crédit débité : appels « plateforme »).
 // Usage : node --env-file=.env scripts/check-smia-guards.mjs   (avec « npm run demo » lancé)
 // Toujours le simulateur : ce script ne doit jamais appeler l'API réelle
 process.env.ANTHROPIC_API_KEY = 'demo';

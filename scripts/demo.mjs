@@ -1,4 +1,4 @@
-// Démonstration locale (Windows, macOS, Linux) : simulateur SM-IA (port 4100) + API (port 4000).
+// Démonstration locale (Windows, macOS, Linux) : simulateur Tsena IA (port 4100) + API (port 4000).
 // Usage : npm run demo
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
@@ -15,7 +15,7 @@ const run = (name, args) => {
   p.stdout.on('data', out); p.stderr.on('data', out);
   procs.push(p);
 };
-if (env.ANTHROPIC_BASE_URL?.includes('127.0.0.1:4100')) run('SM-IA simulé', ['scripts/mock-anthropic.js', '4100']);
+if (env.ANTHROPIC_BASE_URL?.includes('127.0.0.1:4100')) run('Tsena IA simulé', ['scripts/mock-anthropic.js', '4100']);
 run('API', ['src/index.js']);
 const stop = () => { procs.forEach((p) => p.kill()); process.exit(0); };
 process.on('SIGINT', stop); process.on('SIGTERM', stop);

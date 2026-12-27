@@ -1,5 +1,5 @@
 import { fileURLToPath } from 'node:url';
-// SM-IA, crédits, recharges et visibilité payante. L'API Anthropic est remplacée par un simulateur local
+// Tsena IA, crédits, recharges et visibilité payante. L'API Anthropic est remplacée par un simulateur local
 // qui respecte le format de l'API Messages (blocs text et tool_use, champ usage).
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
@@ -7,7 +7,7 @@ import http from 'node:http';
 import { execSync } from 'node:child_process';
 import request from 'supertest';
 
-process.env.STORAGE_DIR = '/tmp/sunu-test-storage';
+process.env.STORAGE_DIR = '/tmp/tsena-test-storage';
 const calls = [];
 const mock = http.createServer((req, res) => {
   let body = '';
@@ -88,7 +88,7 @@ test('rédaction d’annonce facturée au token', async () => {
   assert.equal(calls.at(-1).model, 'claude-haiku-5-5');
 });
 
-test('SM-IA Commandes : acceptation dans les limites, transmission des remises', async () => {
+test('Tsena IA Commandes : acceptation dans les limites, transmission des remises', async () => {
   assert.equal((await as(seller).patch('/api/me/smia').send({ chatbot_enabled: true, chatbot_mode: 'always', max_order_fcfa: 50000 })).status, 200);
   const l = await db.one(`SELECT l.id FROM listings l JOIN shops sh ON sh.id = l.shop_id WHERE sh.owner_id = $1 AND l.price_fcfa = 32000`, [sellerId]);
   const o = await as(buyer).post('/api/orders').send({ listingId: l.id, deliveryMode: 'hand', payMethod: 'cash' });
@@ -152,6 +152,9 @@ test('modération automatique et visibilité payante', async () => {
   assert.match(photo.url, /\.webp$/, 'photo compressée en WebP');
 
   const phone = await db.one(`SELECT l.id FROM listings l JOIN shops sh ON sh.id = l.shop_id WHERE sh.owner_id = $1 AND l.price_fcfa = 5000`, [sellerId]);
+  const start = await db.one(`SELECT value, confirmed FROM settings WHERE key = 'featured_price_per_day_fcfa'`);
+  assert.deepEqual([start.value, start.confirmed], [100, true], 'prix validé le 27/12/2026');
+  await as(admin).patch('/api/admin/settings/featured_price_per_day_fcfa').send({ value: null });
   const unset = await as(seller).post('/api/me/promotions').field('kind', 'featured').field('listingId', phone.id).field('days', 7).field('payMethod', 'wave').field('payRef', 'WV-55');
   assert.equal(unset.status, 409, 'tarif non fixé : service désactivé');
   await as(admin).patch('/api/admin/settings/featured_price_per_day_fcfa').send({ value: 150 });

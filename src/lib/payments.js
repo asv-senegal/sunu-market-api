@@ -1,4 +1,4 @@
-// Paiements des services de la plateforme (abonnement, crédits SM-IA, visibilité).
+// Paiements des services de la plateforme (abonnement, crédits Tsena IA, visibilité).
 // Les ventes entre membres ne passent jamais par ici.
 // Modes : API Wave Checkout (WAVE_API_KEY), API Orange Money Web Payment (OM_*), sinon déclaration manuelle confirmée par l'équipe.
 import crypto from 'node:crypto';
@@ -9,7 +9,7 @@ import { move, pricing } from './credits.js';
 import { bad, HttpError } from './http.js';
 
 const PREFIX = { subscription: 'AB', credits: 'IA', featured: 'MA', campaign: 'CP', ad: 'PB' };
-const LABEL = { subscription: 'Abonnement annuel', credits: 'Recharge de crédits SM-IA', featured: 'Mise en avant', campaign: 'Campagne promotionnelle', ad: 'Publicité' };
+const LABEL = { subscription: 'Abonnement annuel', credits: 'Recharge de crédits Tsena IA', featured: 'Mise en avant', campaign: 'Campagne promotionnelle', ad: 'Publicité' };
 export const purposeLabel = (p) => LABEL[p];
 
 export const liveProviders = () => ({
@@ -137,11 +137,11 @@ export async function markPaid(paymentId, actorId) {
         VALUES ($1,'annual',$2,$3,$3::timestamptz + interval '1 year','active',$4,$5,$6,$7)`,
         [p.shop_id, p.amount_fcfa, start, p.provider === 'manual' ? null : p.provider, p.provider_ref, actorId, p.id]);
       const pr = await pricing();
-      if (pr.subscriptionCredits > 0) await move(t, p.user_id, pr.subscriptionCredits, 'grant_subscription', { note: 'Crédits SM-IA inclus dans l’abonnement annuel', paymentId: p.id });
-      await notify(p.user_id, 'subscription', 'Abonnement Activé', `Votre abonnement annuel est actif. ${pr.subscriptionCredits} crédits SM-IA ont été ajoutés.`, '/ma-boutique/abonnement', t);
+      if (pr.subscriptionCredits > 0) await move(t, p.user_id, pr.subscriptionCredits, 'grant_subscription', { note: 'Crédits Tsena IA inclus dans l’abonnement annuel', paymentId: p.id });
+      await notify(p.user_id, 'subscription', 'Abonnement Activé', `Votre abonnement annuel est actif. ${pr.subscriptionCredits} crédits Tsena IA ont été ajoutés.`, '/ma-boutique/abonnement', t);
     } else if (p.purpose === 'credits') {
       await move(t, p.user_id, p.credits, 'recharge', { note: `Recharge ${p.ref}`, paymentId: p.id });
-      await notify(p.user_id, 'smia', 'Crédits SM-IA Rechargés', `${p.credits.toLocaleString('fr-FR')} crédits ajoutés à votre solde.`, '/ma-boutique/sm-ia', t);
+      await notify(p.user_id, 'smia', 'Crédits Tsena IA Rechargés', `${p.credits.toLocaleString('fr-FR')} crédits ajoutés à votre solde.`, '/ma-boutique/tsena-ia', t);
     } else {
       const pr = await t.one(`UPDATE promotions SET status = 'active', starts_at = now(), ends_at = now() + make_interval(days => days) WHERE id = $1 RETURNING *`, [p.purpose_id]);
       if (pr?.listing_id && pr.kind !== 'ad') await t.query('UPDATE listings SET featured_until = greatest(coalesce(featured_until, now()), $2) WHERE id = $1', [pr.listing_id, pr.ends_at]);

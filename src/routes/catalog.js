@@ -6,6 +6,7 @@ import { requireVerified } from '../lib/auth.js';
 import { listingUpload, removeFile } from '../lib/upload.js';
 import { VISIBLE, currentSubscription, sellerRating, PROMO } from '../lib/shop.js';
 import { optimize } from '../lib/images.js';
+import { receivedAs, summary } from '../lib/reviews.js';
 import { triggerModeration } from '../lib/smia.js';
 
 const r = Router();
@@ -23,7 +24,7 @@ r.get('/categories', async (_req, res) => {
 
 // ---------- Annonces ----------
 const CARD = `l.id, l.title, l.price_fcfa, l.condition, l.created_at, (l.featured_until > now()) featured, ${PROMO} promo_price_fcfa,
-  sh.name shop_name, sh.slug shop_slug, sh.quarter,
+  sh.name shop_name, sh.slug shop_slug, sh.quarter, ${sellerRating} shop_rating,
   (SELECT url FROM listing_photos p WHERE p.listing_id = l.id ORDER BY position LIMIT 1) photo`;
 
 r.get('/listings', async (req, res) => {
@@ -34,6 +35,7 @@ r.get('/listings', async (req, res) => {
     min: z.coerce.number().int().min(0).optional(), max: z.coerce.number().int().min(0).optional(),
     condition: z.enum(['new', 'like_new', 'good', 'fair']).optional(),
     sort: z.enum(['relevance', 'recent', 'price_asc', 'price_desc']).default('relevance'),
+    promo: z.literal('1').optional(),
     page: z.coerce.number().int().min(1).default(1),
   }).parse(req.query);
   const where = [VISIBLE]; const p = [];
@@ -46,6 +48,7 @@ r.get('/listings', async (req, res) => {
   if (q.min != null) add('l.price_fcfa >= ?', q.min);
   if (q.max != null) add('l.price_fcfa <= ?', q.max);
   if (q.condition) add('l.condition = ?', q.condition);
+  if (q.promo) where.push(`${PROMO} IS NOT NULL`); // campagnes en cours
   const order = { relevance: '(l.featured_until > now()) DESC NULLS LAST, l.created_at DESC', recent: 'l.created_at DESC',
     price_asc: 'l.price_fcfa ASC', price_desc: 'l.price_fcfa DESC' }[q.sort];
   const from = `FROM listings l JOIN shops sh ON sh.id = l.shop_id JOIN subcategories s ON s.id = l.subcategory_id JOIN categories c ON c.id = s.category_id
@@ -163,10 +166,9 @@ r.get('/shops/:slug', async (req, res) => {
        (SELECT count(*)::int FROM orders o WHERE o.seller_id = sh.owner_id AND o.status = 'completed') sales
      FROM shops sh JOIN users u ON u.id = sh.owner_id LEFT JOIN categories c ON c.id = sh.universe WHERE sh.slug = $1`, [req.params.slug]);
   if (!shop || shop.status !== 'active') throw notFound('Boutique introuvable.');
-  const reviews = await db.many(
-    `SELECT r.rating, r.tags, r.comment, r.created_at, u.first_name author FROM reviews r JOIN users u ON u.id = r.author_id
-     WHERE r.target_id = $1 ORDER BY r.created_at DESC LIMIT 10`, [shop.owner_id]);
-  res.json({ shop, reviews });
+  const items = await receivedAs('seller', shop.owner_id, 200);
+  const reviews = items.slice(0, 10).map(({ id, rating, tags, comment, created_at, author }) => ({ id, rating, tags, comment, created_at, author }));
+  res.json({ shop, reviews, summary: summary(items) });
 });
 
 // ---------- Publicité : bannières payantes (P25), toujours signalées comme telles ----------

@@ -1,5 +1,6 @@
 // Charge les 12 catégories et 93 sous-catégories, puis (option --demo) des données fictives.
 // Toutes les personnes, boutiques et numéros de démonstration sont fictifs.
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import bcrypt from 'bcryptjs';
 import { db } from '../src/db.js';
@@ -31,7 +32,8 @@ const n = await db.one('SELECT (SELECT count(*) FROM categories) c, (SELECT coun
 console.log(`catalogue : ${n.c} catégories, ${n.s} sous-catégories`);
 
 if (demo) {
-  const pass = process.env.SEED_DEMO_PASSWORD || 'Sunu2026!';
+  // Sans SEED_DEMO_PASSWORD, un mot de passe au hasard est créé et affiché : aucun mot de passe n'est écrit dans le code
+  const pass = process.env.SEED_DEMO_PASSWORD || crypto.randomBytes(9).toString('base64url');
   const hash = await bcrypt.hash(pass, 10);
   const sub = async (cat, name) => (await db.one(
     'SELECT s.id FROM subcategories s JOIN categories c ON c.id = s.category_id WHERE c.slug = $1 AND s.slug = $2',
@@ -40,7 +42,7 @@ if (demo) {
 
   // Numéros fictifs (série +221 70 000 00 xx, non attribuée à des personnes réelles)
   const people = [
-    ['Admin', 'Sunu-Market', '+221700000001', 'admin', 'Plateau'],
+    ['Admin', 'Tsena Market', '+221700000001', 'admin', 'Plateau'],
     ['Awa', 'Diop', '+221700000011', 'member', 'Médina'],
     ['Moussa', 'Ndiaye', '+221700000012', 'member', 'Parcelles Assainies'],
     ['Fatou', 'Sarr', '+221700000013', 'member', 'Sacré-Cœur'],
@@ -73,9 +75,9 @@ if (demo) {
       [ids[owner], slugify(name), name, desc, q, cat.id, `/demo/${banner}.jpg`],
     );
     shopIds[owner] = s.id;
-    // Crédits SM-IA de l'essai (barème proposé : 500 crédits)
+    // Crédits Tsena IA de l'essai (barème proposé : 500 crédits)
     await db.query(`INSERT INTO credit_wallets (user_id, balance) VALUES ($1, 500) ON CONFLICT (user_id) DO NOTHING`, [ids[owner]]);
-    await db.query(`INSERT INTO credit_ledger (user_id, delta, kind, note, balance_after) SELECT $1, 500, 'grant_trial', 'Crédits SM-IA offerts pendant l’essai', 500
+    await db.query(`INSERT INTO credit_ledger (user_id, delta, kind, note, balance_after) SELECT $1, 500, 'grant_trial', 'Crédits Tsena IA offerts pendant l’essai', 500
       WHERE NOT EXISTS (SELECT 1 FROM credit_ledger WHERE user_id = $1)`, [ids[owner]]);
     await db.query(
       `INSERT INTO subscriptions (shop_id, kind, amount_fcfa, starts_at, ends_at, status)
@@ -109,7 +111,7 @@ if (demo) {
       const l = await db.one(
         `INSERT INTO listings (shop_id, subcategory_id, title, description, price_fcfa, condition, featured_until, stock)
          VALUES ($1,$2,$3,$4,$5,$6,$7,3) RETURNING id`,
-        [shopIds[owner], await sub(cat, s), title, `${title}. Remise en main propre à Dakar ou livraison à convenir via SM-Chat.`, price, cond,
+        [shopIds[owner], await sub(cat, s), title, `${title}. Remise en main propre à Dakar ou livraison à convenir via Tsena Chat.`, price, cond,
           featured ? new Date(Date.now() + 7 * 864e5) : null],
       );
       await db.query('INSERT INTO listing_photos (listing_id, url, position) VALUES ($1,$2,0)', [l.id, `/demo/${img}.jpg`]);

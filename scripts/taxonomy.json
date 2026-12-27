@@ -35,7 +35,7 @@
     "items": "Maquillage, parfums, soins du visage, soins du corps, soins des cheveux, manucure et vernis, accessoires de beauté, coffrets"
    },
    {
-    "name": "Mèches Et Perruques",
+    "name": "Mèches & Perruques",
     "src": "J",
     "items": "Mèches, perruques, extensions, accessoires de coiffure"
    }
@@ -94,7 +94,7 @@
     "items": "Chaussures bébé, baskets, sandales, chaussures d’école"
    },
    {
-    "name": "Jeux Et Jouets",
+    "name": "Jeux & Jouets",
     "src": "V+J",
     "items": "Jouets d’éveil, jeux éducatifs, poupées et figurines, jeux de construction, peluches, jouets d’extérieur"
    },
@@ -104,7 +104,7 @@
     "items": "Poussettes, porte-bébés, chaises hautes, sièges auto, mobilier enfant, sécurité bébé"
    },
    {
-    "name": "Soins Et Alimentation Bébé",
+    "name": "Soins & Alimentation Bébé",
     "src": "J",
     "items": "Couches, bain et soin de la peau, biberons et alimentation, santé de bébé"
    },
@@ -114,14 +114,14 @@
     "items": "Cartables, fournitures scolaires, livres et manuels pour enfants"
    },
    {
-    "name": "Grossesse Et Maternité",
+    "name": "Grossesse & Maternité",
     "src": "J",
     "items": "Vêtements de grossesse, coussins d’allaitement, accessoires de maternité"
    }
   ]
  },
  {
-  "name": "Maison Et Bureau",
+  "name": "Maison & Bureau",
   "icon": "armchair",
   "img": "living_room",
   "subs": [
@@ -131,7 +131,7 @@
     "items": "Tapis, coussins, vases, miroirs, horloges, bougies, plantes artificielles, art mural"
    },
    {
-    "name": "Textiles Et Literie",
+    "name": "Textiles & Literie",
     "src": "V+J",
     "items": "Linge de lit, couvertures, rideaux, linge de table, serviettes, moustiquaires"
    },
@@ -141,7 +141,7 @@
     "items": "Salon, chambre, salle à manger, rangements, meubles d’extérieur"
    },
    {
-    "name": "Cuisine Et Arts De La Table",
+    "name": "Cuisine & Arts De La Table",
     "src": "V+J",
     "items": "Ustensiles, vaisselle, cuisson et pâtisserie, rangement alimentaire, thermos"
    },
@@ -151,7 +151,7 @@
     "items": "Réfrigérateurs, congélateurs, machines à laver, cuisinières, petits appareils de cuisine, fers à repasser"
    },
    {
-    "name": "Climatisation Et Ventilation",
+    "name": "Climatisation & Ventilation",
     "src": "J",
     "items": "Ventilateurs, climatiseurs, purificateurs d’air"
    },
@@ -161,22 +161,22 @@
     "items": "Lampes, luminaires, plafonniers, ampoules, lampes solaires"
    },
    {
-    "name": "Salle De Bain Et Entretien",
+    "name": "Salle De Bain & Entretien",
     "src": "V+J",
     "items": "Accessoires de salle de bain, produits et outils de nettoyage"
    },
    {
-    "name": "Bricolage Et Jardin",
+    "name": "Bricolage & Jardin",
     "src": "V+J",
     "items": "Outils, quincaillerie, plomberie, électricité, jardinage"
    },
    {
-    "name": "Fêtes Et Célébrations",
+    "name": "Fêtes & Célébrations",
     "src": "V+J",
     "items": "Décoration de fête, vaisselle jetable, articles de cérémonie"
    },
    {
-    "name": "Bureau Et Papeterie",
+    "name": "Bureau & Papeterie",
     "src": "V+J",
     "items": "Fournitures de bureau, papeterie, mobilier de bureau, électronique de bureau"
    }
@@ -198,7 +198,7 @@
     "items": "Chargeurs, batteries externes, câbles, coques, protections d’écran, écouteurs"
    },
    {
-    "name": "Tablettes Et Liseuses",
+    "name": "Tablettes & Liseuses",
     "src": "V+J",
     "items": "Tablettes, liseuses, accessoires pour tablette"
    },
@@ -208,12 +208,12 @@
     "items": "Ordinateurs portables, ordinateurs de bureau, écrans, composants, stockage, accessoires"
    },
    {
-    "name": "Imprimantes Et Réseau",
+    "name": "Imprimantes & Réseau",
     "src": "J",
     "items": "Imprimantes, scanners, encres, routeurs et wifi"
    },
    {
-    "name": "TV Et Home Cinéma",
+    "name": "TV & Home Cinéma",
     "src": "J",
     "items": "Téléviseurs, décodeurs, barres de son, supports muraux"
    },
@@ -223,12 +223,12 @@
     "items": "Casques, écouteurs, enceintes, radios"
    },
    {
-    "name": "Photo Et Vidéo",
+    "name": "Photo & Vidéo",
     "src": "V+J",
     "items": "Appareils photo, caméras, objectifs, trépieds"
    },
    {
-    "name": "Jeux Vidéo Et Consoles",
+    "name": "Jeux Vidéo & Consoles",
     "src": "V+J",
     "items": "Consoles, jeux, manettes, casques gaming"
    },
@@ -260,7 +260,7 @@
     "items": "Sacs, sandales, babouches, ceintures en cuir"
    },
    {
-    "name": "Tissage Et Teinture",
+    "name": "Tissage & Teinture",
     "src": "P",
     "items": "Pagnes tissés, bazin teint, tissus wax, batik"
    },
@@ -270,12 +270,12 @@
     "items": "Perles, bijoux en argent, colliers, bracelets"
    },
    {
-    "name": "Bois, Poterie Et Sculpture",
+    "name": "Bois, Poterie & Sculpture",
     "src": "P",
     "items": "Masques, statuettes, canaris, objets en bois"
    },
    {
-    "name": "Art Et Tableaux",
+    "name": "Art & Tableaux",
     "src": "P",
     "items": "Sous-verres, peintures, tableaux de sable"
    },
@@ -285,7 +285,7 @@
     "items": "Djembés, koras, sabars, balafons"
    },
    {
-    "name": "Couture Et Matériel",
+    "name": "Couture & Matériel",
     "src": "J",
     "items": "Tissus au mètre, mercerie, machines à coudre, fournitures d’art"
    }
@@ -329,7 +329,7 @@
   "img": "supermarket2",
   "subs": [
    {
-    "name": "Riz Et Céréales",
+    "name": "Riz & Céréales",
     "src": "J",
     "items": "Riz, mil, maïs, semoule, fonio"
    },
@@ -349,7 +349,7 @@
     "items": "Café, thé, lait en poudre, céréales"
    },
    {
-    "name": "Épices Et Assaisonnements",
+    "name": "Épices & Assaisonnements",
     "src": "J",
     "items": "Épices, herbes, mélanges pour thiéboudienne et yassa"
    },
@@ -364,14 +364,14 @@
     "items": "Arachide, pain de singe, miel, céréales locales transformées"
    },
    {
-    "name": "Entretien Et Ménage",
+    "name": "Entretien & Ménage",
     "src": "J",
     "items": "Lessive, vaisselle, désodorisants, papier et plastique"
    }
   ]
  },
  {
-  "name": "Livres Et Loisirs",
+  "name": "Livres & Loisirs",
   "icon": "book-open",
   "img": "books_stack",
   "subs": [
@@ -386,12 +386,12 @@
     "items": "Manuels du primaire au supérieur, annales, dictionnaires"
    },
    {
-    "name": "Bandes Dessinées Et Mangas",
+    "name": "Bandes Dessinées & Mangas",
     "src": "V",
     "items": "BD, mangas, romans graphiques"
    },
    {
-    "name": "Musique Et Films",
+    "name": "Musique & Films",
     "src": "V+J",
     "items": "CD, vinyles, DVD"
    },
@@ -401,7 +401,7 @@
     "items": "Guitares, claviers, percussions, sonorisation, équipement DJ"
    },
    {
-    "name": "Jeux De Société Et Puzzles",
+    "name": "Jeux De Société & Puzzles",
     "src": "V",
     "items": "Jeux de société, puzzles, jeux de cartes, damier, awalé"
    },
@@ -418,7 +418,7 @@
   ]
  },
  {
-  "name": "Sports Et Santé",
+  "name": "Sports & Santé",
   "icon": "dumbbell",
   "img": "football",
   "subs": [
@@ -428,22 +428,22 @@
     "items": "Maillots, crampons, ballons, protège-tibias"
    },
    {
-    "name": "Fitness Et Musculation",
+    "name": "Fitness & Musculation",
     "src": "V+J",
     "items": "Haltères, tapis, appareils, élastiques"
    },
    {
-    "name": "Lutte Et Sports De Combat",
+    "name": "Lutte & Sports De Combat",
     "src": "P",
     "items": "Équipements de lutte, boxe, arts martiaux"
    },
    {
-    "name": "Course Et Cyclisme",
+    "name": "Course & Cyclisme",
     "src": "V+J",
     "items": "Chaussures de course, vélos, accessoires"
    },
    {
-    "name": "Sports Nautiques Et Pêche",
+    "name": "Sports Nautiques & Pêche",
     "src": "J",
     "items": "Natation, surf, pêche"
    },
@@ -453,12 +453,12 @@
     "items": "Basket, tennis, sports de raquette, sports de loisir"
    },
    {
-    "name": "Vêtements Et Accessoires De Sport",
+    "name": "Vêtements & Accessoires De Sport",
     "src": "V+J",
     "items": "Survêtements, maillots, sacs de sport, gourdes"
    },
    {
-    "name": "Hygiène Et Soins",
+    "name": "Hygiène & Soins",
     "src": "J",
     "items": "Soins bucco-dentaires, hygiène féminine, déodorants"
    },
@@ -480,7 +480,7 @@
     "items": "Voitures, utilitaires [à confirmer : annonces de véhicules autorisées]"
    },
    {
-    "name": "Motos Et Scooters",
+    "name": "Motos & Scooters",
     "src": "J",
     "items": "Motos, scooters, équipements de pilote"
    },
@@ -490,7 +490,7 @@
     "items": "Moteur, freinage, filtres, carrosserie, échappement, batteries"
    },
    {
-    "name": "Pneus Et Jantes",
+    "name": "Pneus & Jantes",
     "src": "J",
     "items": "Pneus, jantes, enjoliveurs"
    },
@@ -510,7 +510,7 @@
     "items": "Autoradios, caméras de recul, GPS, chargeurs"
    },
    {
-    "name": "Entretien Et Outils",
+    "name": "Entretien & Outils",
     "src": "J",
     "items": "Huiles et liquides, nettoyage, outils et dépannage"
    }
@@ -527,7 +527,7 @@
     "items": "Alimentation et accessoires pour animaux"
    },
    {
-    "name": "Jardin Et Plein Air",
+    "name": "Jardin & Plein Air",
     "src": "J",
     "items": "Mobilier d’extérieur, camping, barbecue"
    },

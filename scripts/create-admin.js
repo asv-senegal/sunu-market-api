@@ -4,7 +4,7 @@ import bcrypt from 'bcryptjs';
 import { db } from '../src/db.js';
 import { normalizePhone } from '../src/lib/text.js';
 
-const [phoneIn, password, first = 'Admin', last = 'Sunu-Market'] = process.argv.slice(2);
+const [phoneIn, password, first = 'Admin', last = 'Tsena Market'] = process.argv.slice(2);
 const phone = normalizePhone(phoneIn);
 if (!phone || !password || password.length < 12) {
   console.error('Usage : create-admin <téléphone sénégalais> <mot de passe de 12 caractères minimum> [prénom] [nom]');

@@ -1,5 +1,5 @@
 // Espace Administrateur : droits par rôle (P36). verify = vérifications ; moderate = annonces et signalements ;
-// revenue = revenus et remboursements ; smia = réglages SM-IA ; export = exports ; settings = administrateur seul.
+// revenue = revenus et remboursements ; smia = réglages Tsena IA ; export = exports ; settings = administrateur seul.
 import { Router } from 'express';
 import fs from 'node:fs';
 import { z } from 'zod';
@@ -9,6 +9,7 @@ import { requirePerm, STAFF, permsOf } from '../lib/auth.js';
 import { audit, notify } from '../lib/audit.js';
 import { removeFile } from '../lib/upload.js';
 import { markPaid, purposeLabel } from '../lib/payments.js';
+import { ratingOf } from '../lib/reviews.js';
 import { clearSettingsCache, settings } from '../lib/settings.js';
 import { normalizePhone } from '../lib/text.js';
 import { verifyAuditChain } from '../lib/audit-verify.js';
@@ -56,7 +57,7 @@ r.get('/stats', async (_req, res) => {
   res.json({ kpi: k, urgent, byCategory, signups, revenue: await revenueSeries() });
 });
 
-// Revenus par mois (6 derniers) et par source ; commission seule pour les recharges SM-IA
+// Revenus par mois (6 derniers) et par source ; commission seule pour les recharges Tsena IA
 async function revenueSeries() {
   const months = await db.many(
     `SELECT to_char(m, 'YYYY-MM') AS month,
@@ -98,7 +99,7 @@ r.get('/report.csv', requirePerm('export'), async (req, res) => {
     ['Commandes du mois (entre membres, non encaissées)', k.orders], ['Signalements du mois', k.reports],
     ...m.months.map((x) => [`Revenus ${x.month} (FCFA)`, x.total]), ...m.split.map((x) => [`Source ${x.purpose} sur 6 mois (FCFA)`, x.amount])];
   await audit(req.user.id, 'export.report', 'report', {});
-  csv(res, 'rapport-sunu-market.csv', rows[0], rows.slice(1));
+  csv(res, 'rapport-tsena-market.csv', rows[0], rows.slice(1));
 });
 
 // ---------- Vérifications d'identité ----------
@@ -131,7 +132,7 @@ r.post('/verifications/:id/decision', requirePerm('verify'), async (req, res) =>
     await t.query(`UPDATE users SET verification_status = $2, updated_at = now() WHERE id = $1`, [v.user_id, b.decision === 'approved' ? 'verified' : 'rejected']);
     await audit(req.user.id, `verification.${b.decision}`, `user:${v.user_id}`, { reason: b.reason }, t);
     await notify(v.user_id, 'verification', b.decision === 'approved' ? 'Compte Vérifié' : 'Vérification Refusée',
-      b.decision === 'approved' ? 'Bienvenue sur Sunu-Market ! Vous pouvez acheter, écrire et ouvrir votre boutique.' : `Motif : ${b.reason}. Vous pouvez soumettre un nouveau dossier.`,
+      b.decision === 'approved' ? 'Bienvenue sur Tsena Market ! Vous pouvez acheter, écrire et ouvrir votre boutique.' : `Motif : ${b.reason}. Vous pouvez soumettre un nouveau dossier.`,
       b.decision === 'approved' ? '/' : '/verification', t);
     return v;
   });
@@ -212,7 +213,7 @@ r.post('/categories/:id/subcategories', requirePerm('settings'), async (req, res
 r.get('/reports', requirePerm('moderate'), async (req, res) => {
   const { status } = z.object({ status: z.enum(['open', 'closed']).default('open') }).parse(req.query);
   res.json({ items: await db.many(
-    `SELECT rp.*, coalesce(u.first_name || ' ' || u.last_name, 'SM-IA (automatique)') reporter_name, ru.first_name || ' ' || ru.last_name reported_name
+    `SELECT rp.*, coalesce(u.first_name || ' ' || u.last_name, 'Tsena IA (automatique)') reporter_name, ru.first_name || ' ' || ru.last_name reported_name
      FROM reports rp LEFT JOIN users u ON u.id = rp.reporter_id LEFT JOIN users ru ON ru.id = rp.reported_user_id
      WHERE rp.status = $1 ORDER BY rp.due_at ASC LIMIT 200`, [status]) });
 });
@@ -224,7 +225,7 @@ r.get('/reports/:id', requirePerm('moderate'), async (req, res) => {
     `SELECT u.id, u.first_name || ' ' || u.last_name name, u.verification_status, u.status,
        (SELECT count(*)::int FROM orders WHERE buyer_id = u.id AND status = 'completed') purchases,
        (SELECT count(*)::int FROM orders WHERE seller_id = u.id AND status = 'completed') sales,
-       (SELECT round(avg(rating)::numeric,1) FROM reviews WHERE target_id = u.id) rating,
+       ${ratingOf('seller', 'u.id')} seller_rating, ${ratingOf('buyer', 'u.id')} buyer_rating,
        (SELECT count(*)::int FROM reports WHERE reported_user_id = u.id) reports_against
      FROM users u WHERE u.id = $1`, [id]);
   let target = null; let timeline = [];
@@ -296,7 +297,7 @@ r.get('/revenue', requirePerm('revenue'), async (req, res) => {
 r.get('/revenue.csv', requirePerm('export'), async (_req, res) => {
   const rows = await db.many(`SELECT py.ref, to_char(py.created_at AT TIME ZONE 'Africa/Dakar','DD/MM/YYYY HH24:MI') d, py.purpose, py.amount_fcfa, py.commission_fcfa, py.total_fcfa, py.provider, py.provider_ref, py.status FROM payments py ORDER BY py.created_at DESC`);
   await audit(null, 'export.revenue', 'payments', { rows: rows.length });
-  csv(res, 'revenus-sunu-market.csv', ['Référence', 'Date', 'Service', 'Montant', 'Commission', 'Total', 'Moyen', 'Réf. prestataire', 'État'], rows.map((x) => [x.ref, x.d, purposeLabel(x.purpose), x.amount_fcfa, x.commission_fcfa, x.total_fcfa, x.provider, x.provider_ref, x.status]));
+  csv(res, 'revenus-tsena-market.csv', ['Référence', 'Date', 'Service', 'Montant', 'Commission', 'Total', 'Moyen', 'Réf. prestataire', 'État'], rows.map((x) => [x.ref, x.d, purposeLabel(x.purpose), x.amount_fcfa, x.commission_fcfa, x.total_fcfa, x.provider, x.provider_ref, x.status]));
 });
 
 // Paiements déclarés manuellement (Wave ou Orange Money sans API) : à rapprocher du relevé
@@ -333,7 +334,7 @@ r.post('/payments/:id/refund', requirePerm('revenue'), async (req, res) => {
   res.json(out);
 });
 
-// ---------- SM-IA et crédits (P34) ----------
+// ---------- Tsena IA et crédits (P34) ----------
 r.get('/smia', requirePerm('smia'), async (_req, res) => {
   const s = await settings();
   const k = await db.one(
@@ -406,7 +407,7 @@ r.get('/audit/verify', requirePerm('export'), async (_req, res) => {
 r.get('/audit.csv', requirePerm('export'), async (req, res) => {
   const rows = await db.many(`SELECT a.id, to_char(a.created_at AT TIME ZONE 'Africa/Dakar','DD/MM/YYYY HH24:MI:SS') d, coalesce(u.first_name || ' ' || u.last_name, 'Système') actor, a.action, a.target, a.details, a.hash FROM audit_log a LEFT JOIN users u ON u.id = a.actor_id ORDER BY a.id`);
   await audit(req.user.id, 'export.audit', 'audit_log', { rows: rows.length });
-  csv(res, 'journal-audit-sunu-market.csv', ['N°', 'Horodatage', 'Auteur', 'Action', 'Objet', 'Détails', 'Empreinte'], rows.map((x) => [x.id, x.d, x.actor, x.action, x.target, JSON.stringify(x.details), x.hash]));
+  csv(res, 'journal-audit-tsena-market.csv', ['N°', 'Horodatage', 'Auteur', 'Action', 'Objet', 'Détails', 'Empreinte'], rows.map((x) => [x.id, x.d, x.actor, x.action, x.target, JSON.stringify(x.details), x.hash]));
 });
 
 export default r;
