@@ -1,8 +1,9 @@
 // Historique FICTIF de démonstration (à lancer après `npm run seed -- --demo`) :
-// 12 mois de commandes terminées, avis réciproques, abonnements et recharges SM-IA payés, dossiers de vérification
+// 12 mois de commandes terminées, avis réciproques, abonnements et recharges Tsena IA payés, dossiers de vérification
 // et signalements en attente. Toutes les personnes et tous les numéros sont fictifs (série +221 70 000 01 xx).
 // Les tarifs de mise en avant, campagne et publicité restant [à confirmer], aucun paiement de ce type n'est inventé.
 import bcrypt from 'bcryptjs';
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { db } from '../src/db.js';
@@ -19,7 +20,7 @@ const daysAgo = (d, h = between(9, 19)) => { const t = new Date(Date.now() - d *
 
 if (await db.one(`SELECT 1 FROM users WHERE phone = '+221700000101'`)) { console.log('Historique déjà présent.'); await db.end(); process.exit(0); }
 
-const hash = await bcrypt.hash(process.env.SEED_DEMO_PASSWORD || 'Sunu2026!', 10);
+const hash = await bcrypt.hash(process.env.SEED_DEMO_PASSWORD || crypto.randomUUID(), 10);
 const BUYERS = [['Khady', 'Diallo', 'Médina'], ['Ousmane', 'Sy', 'Pikine'], ['Mariama', 'Kane', 'Ouakam'], ['Cheikh', 'Seck', 'Plateau'], ['Ndèye', 'Gueye', 'Grand Yoff'],
   ['Babacar', 'Thiam', 'Parcelles Assainies'], ['Aïssatou', 'Bâ', 'Sacré-Cœur'], ['Modou', 'Faye', 'Guédiawaye'], ['Seynabou', 'Diouf', 'Liberté'], ['Lamine', 'Cissé', 'Yoff']];
 const buyers = [];
@@ -33,7 +34,7 @@ for (const [i, [fn, ln, q]] of BUYERS.entries()) {
 const shops = await db.many(`SELECT s.id, s.owner_id, s.name FROM shops s`);
 const TAGS_B = ['Article Conforme', 'Ponctuel', 'Très Aimable', 'Bon Emballage', 'Bonne Communication', 'Prix Juste'];
 const TAGS_S = ['Ponctuel', 'Paiement Rapide', 'Aimable', 'Bonne Communication'];
-const COMMENTS = ['Très belles finitions, rendez-vous respecté.', 'Article conforme à la photo, merci.', 'Vendeur sérieux, je recommande.', 'Échange rapide dans SM-Chat.', null, null];
+const COMMENTS = ['Très belles finitions, rendez-vous respecté.', 'Article conforme à la photo, merci.', 'Vendeur sérieux, je recommande.', 'Échange rapide dans Tsena Chat.', null, null];
 const PLACES = ['Marché Sandaga, entrée principale', 'Marché de Colobane', 'Parcelles Assainies, U15', 'Marché HLM', 'Rond-point Liberté 6'];
 const PAYS = ['wave', 'wave', 'orange_money', 'cash'];
 let orders = 0, reviews = 0;
@@ -70,7 +71,7 @@ for (const s of shops) {
 }
 await db.query(`UPDATE listings SET views = views + floor(random() * 120)::int`);
 
-// Revenus de la plateforme : abonnements annuels et recharges SM-IA payés sur 6 mois
+// Revenus de la plateforme : abonnements annuels et recharges Tsena IA payés sur 6 mois
 let pay = 0;
 const ref = async (p) => `${p}-${(await db.one(`SELECT nextval('payment_seq') n`)).n}`;
 for (const [i, b] of buyers.entries()) {

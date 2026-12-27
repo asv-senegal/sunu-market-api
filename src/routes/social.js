@@ -1,4 +1,4 @@
-// SM-Chat, commandes, avis, signalements.
+// Tsena Chat, commandes, avis, signalements.
 // Les échanges se font dans l'application ; le paiement se conclut directement entre les deux membres.
 import { Router } from 'express';
 import { z } from 'zod';
@@ -7,13 +7,14 @@ import { bad, forbidden, notFound } from '../lib/http.js';
 import { requireVerified } from '../lib/auth.js';
 import { audit, notify } from '../lib/audit.js';
 import { VISIBLE, PROMO } from '../lib/shop.js';
+import { opened, ratingOf, receivedAs, summary } from '../lib/reviews.js';
 import { triggerChatbot } from '../lib/smia.js';
 import { listingUpload, kycUpload, removeFile } from '../lib/upload.js';
 import { optimize } from '../lib/images.js';
 import { idempotent } from '../lib/idempotency.js';
 
 const r = Router();
-r.use(['/conversations', '/orders', '/reports', '/report-evidence'], requireVerified);
+r.use(['/conversations', '/orders', '/reviews', '/members', '/reports', '/report-evidence'], requireVerified);
 const fcfa = (n) => n.toLocaleString('fr-FR').replace(/ |\s/g, ' ') + ' FCFA';
 const PAY = { wave: 'Wave', orange_money: 'Orange Money', cash: 'espèces' };
 
@@ -44,7 +45,7 @@ async function myConversation(id, userId) {
   return c;
 }
 
-// ---------- SM-Chat ----------
+// ---------- Tsena Chat ----------
 r.get('/conversations', async (req, res) => {
   res.json({ items: await db.many(
     `SELECT c.id, c.last_message_at, (c.seller_id = $1) as i_am_seller,
@@ -64,7 +65,7 @@ r.post('/conversations', async (req, res) => {
     const l = await visibleListing(t, b.listingId);
     const c = await getOrCreateConversation(t, l, req.user.id);
     await postMessage(t, c.id, req.user.id, b.body);
-    await notify(l.owner_id, 'message', 'Nouveau Message SM-Chat', b.body.slice(0, 120), `/messages/${c.id}`, t);
+    await notify(l.owner_id, 'message', 'Nouveau Message Tsena Chat', b.body.slice(0, 120), `/messages/${c.id}`, t);
     return c;
   });
   triggerChatbot(conv.id);
@@ -80,7 +81,8 @@ r.get('/conversations/:id', async (req, res) => {
   await db.query('UPDATE messages SET read_at = now() WHERE conversation_id = $1 AND sender_id IS DISTINCT FROM $2 AND read_at IS NULL', [c.id, req.user.id]);
   const meta = await db.one(
     `SELECT l.id listing_id, l.title, l.price_fcfa, (SELECT url FROM listing_photos p WHERE p.listing_id = l.id ORDER BY position LIMIT 1) photo,
-       sh.name shop_name, sh.slug shop_slug, bu.first_name || ' ' || left(bu.last_name,1) || '.' buyer_name
+       sh.name shop_name, sh.slug shop_slug, bu.first_name || ' ' || left(bu.last_name,1) || '.' buyer_name,
+       ${ratingOf('buyer', 'c.buyer_id')} buyer_rating, ${ratingOf('seller', 'c.seller_id')} seller_rating
      FROM conversations c JOIN users bu ON bu.id = c.buyer_id LEFT JOIN listings l ON l.id = c.listing_id LEFT JOIN shops sh ON sh.owner_id = c.seller_id
      WHERE c.id = $1`, [c.id]);
   const orders = await db.many('SELECT id, ref, status, total_fcfa, pay_method, delivery_mode, meeting_place, meeting_at FROM orders WHERE conversation_id = $1 ORDER BY created_at DESC', [c.id]);
@@ -94,14 +96,14 @@ r.post('/conversations/:id/messages', idempotent('message'), async (req, res) =>
   const m = await db.tx(async (t) => {
     const m = await postMessage(t, c.id, req.user.id, body);
     const other = c.buyer_id === req.user.id ? c.seller_id : c.buyer_id;
-    await notify(other, 'message', 'Nouveau Message SM-Chat', body.slice(0, 120), `/messages/${c.id}`, t);
+    await notify(other, 'message', 'Nouveau Message Tsena Chat', body.slice(0, 120), `/messages/${c.id}`, t);
     return m;
   });
   if (c.buyer_id === req.user.id) triggerChatbot(c.id);
   res.status(201).json({ message: m });
 });
 
-// Photo dans SM-Chat (compressée, sans métadonnées)
+// Photo dans Tsena Chat (compressée, sans métadonnées)
 r.post('/conversations/:id/images', listingUpload.single('image'), async (req, res) => {
   const f = req.file;
   try {
@@ -112,7 +114,7 @@ r.post('/conversations/:id/images', listingUpload.single('image'), async (req, r
       const m = await postMessage(t, c.id, req.user.id, 'Photo', 'image');
       await t.query('UPDATE messages SET image_url = $2 WHERE id = $1', [m.id, `/files/listings/${f.filename}`]);
       const other = c.buyer_id === req.user.id ? c.seller_id : c.buyer_id;
-      await notify(other, 'message', 'Nouvelle Photo Dans SM-Chat', 'Une photo vous a été envoyée.', `/messages/${c.id}`, t);
+      await notify(other, 'message', 'Nouvelle Photo Dans Tsena Chat', 'Une photo vous a été envoyée.', `/messages/${c.id}`, t);
       return m;
     });
     res.status(201).json({ message: m });
@@ -149,8 +151,9 @@ r.get('/orders', async (req, res) => {
   const { role } = z.object({ role: z.enum(['buyer', 'seller']).default('buyer') }).parse(req.query);
   res.json({ items: await db.many(
     `SELECT o.*, (SELECT url FROM listing_photos p WHERE p.listing_id = o.listing_id ORDER BY position LIMIT 1) photo,
-       sh.name shop_name, bu.first_name || ' ' || left(bu.last_name,1) || '.' buyer_name,
+       sh.name shop_name, bu.first_name || ' ' || left(bu.last_name,1) || '.' buyer_name, ${ratingOf('buyer', 'o.buyer_id')} buyer_rating,
        EXISTS (SELECT 1 FROM reviews rv WHERE rv.order_id = o.id AND rv.author_id = $1) reviewed,
+       EXISTS (SELECT 1 FROM reviews rv WHERE rv.order_id = o.id AND rv.target_id = $1) received,
        EXISTS (SELECT 1 FROM reports rp WHERE rp.target_type = 'order' AND rp.target_id = o.id AND rp.status = 'open') reported,
        EXISTS (SELECT 1 FROM ai_actions a WHERE a.order_id = o.id AND a.kind = 'accept_order') by_ai
      FROM orders o JOIN users bu ON bu.id = o.buyer_id LEFT JOIN shops sh ON sh.owner_id = o.seller_id
@@ -163,13 +166,20 @@ r.get('/orders/:id', async (req, res) => {
   const o = await db.one(
     `SELECT o.*, (SELECT url FROM listing_photos p WHERE p.listing_id = o.listing_id ORDER BY position LIMIT 1) photo,
        sh.name shop_name, sh.slug shop_slug, bu.first_name || ' ' || left(bu.last_name,1) || '.' buyer_name,
+       ${ratingOf('buyer', 'o.buyer_id')} buyer_rating, ${ratingOf('seller', 'o.seller_id')} seller_rating,
        EXISTS (SELECT 1 FROM reviews rv WHERE rv.order_id = o.id AND rv.author_id = $2) reviewed,
        (SELECT ref FROM reports rp WHERE rp.target_type = 'order' AND rp.target_id = o.id ORDER BY created_at DESC LIMIT 1) report_ref
      FROM orders o JOIN users bu ON bu.id = o.buyer_id LEFT JOIN shops sh ON sh.owner_id = o.seller_id
      WHERE o.id = $1 AND (o.buyer_id = $2 OR o.seller_id = $2)`, [req.params.id, req.user.id]);
   if (!o) throw notFound('Commande introuvable.');
   const events = await db.many(`SELECT kind, body, created_at FROM messages WHERE order_id = $1 ORDER BY created_at`, [o.id]);
-  res.json({ order: o, events, role: o.seller_id === req.user.id ? 'seller' : 'buyer' });
+  const rv = await db.many(`SELECT r.author_id, r.rating, r.tags, r.comment, r.created_at, ${opened('r')} opened FROM reviews r WHERE r.order_id = $1`, [o.id]);
+  const show = (x) => x && { rating: x.rating, tags: x.tags, comment: x.comment, created_at: x.created_at };
+  const theirs = rv.find((x) => x.author_id !== req.user.id);
+  res.json({ order: o, events, role: o.seller_id === req.user.id ? 'seller' : 'buyer',
+    // Avis de l'autre membre : sa présence est annoncée, son contenu reste fermé tant que l'avis n'est pas ouvert
+    myReview: show(rv.find((x) => x.author_id === req.user.id)) || null,
+    theirReview: theirs ? (theirs.opened ? show(theirs) : { locked: true }) : null });
 });
 
 // Transitions autorisées : qui peut faire quoi
@@ -220,7 +230,44 @@ r.post('/orders/:id/review', async (req, res) => {
     `INSERT INTO reviews (order_id, author_id, target_id, rating, tags, comment) VALUES ($1,$2,$3,$4,$5,$6)
      ON CONFLICT (order_id, author_id) DO NOTHING RETURNING *`, [o.id, req.user.id, target, b.rating, b.tags, b.comment || null]);
   if (!rv) throw bad('Vous avez déjà noté cette commande.', 'already_reviewed');
-  res.status(201).json({ review: rv });
+  const both = await db.one('SELECT 1 FROM reviews WHERE order_id = $1 AND author_id = $2', [o.id, target]);
+  if (both) await notify(target, 'order', 'Avis Ouverts', `Vous avez tous les deux noté la commande ${o.ref}. Les deux avis sont visibles.`, `/commandes/${o.id}`);
+  else await notify(target, 'order', 'Vous Avez Reçu Une Note', `Notez à votre tour la commande ${o.ref} pour ouvrir l’avis reçu.`, `/commandes/${o.id}/avis`);
+  res.status(201).json({ review: rv, opened: !!both });
+});
+
+// Notes & avis du membre (P16) : à donner, reçus dans chaque rôle, donnés
+r.get('/reviews', async (req, res) => {
+  const id = req.user.id;
+  const [toGive, asSeller, asBuyer, given] = await Promise.all([
+    db.many(`SELECT o.id, o.ref, o.title_snapshot, (o.seller_id = $1) i_am_seller,
+         (SELECT url FROM listing_photos p WHERE p.listing_id = o.listing_id ORDER BY position LIMIT 1) photo,
+         CASE WHEN o.seller_id = $1 THEN bu.first_name || ' ' || left(bu.last_name,1) || '.' ELSE sh.name END other_name,
+         EXISTS (SELECT 1 FROM reviews r WHERE r.order_id = o.id AND r.target_id = $1) received
+       FROM orders o JOIN users bu ON bu.id = o.buyer_id LEFT JOIN shops sh ON sh.owner_id = o.seller_id
+       WHERE (o.buyer_id = $1 OR o.seller_id = $1) AND o.status = 'completed'
+         AND NOT EXISTS (SELECT 1 FROM reviews r WHERE r.order_id = o.id AND r.author_id = $1) ORDER BY o.updated_at DESC LIMIT 50`, [id]),
+    receivedAs('seller', id), receivedAs('buyer', id),
+    db.many(`SELECT r.id, r.rating, r.tags, r.comment, r.created_at, o.ref, o.title_snapshot, ${opened('r')} opened,
+         CASE WHEN o.seller_id = $1 THEN bu.first_name || ' ' || left(bu.last_name,1) || '.' ELSE sh.name END author
+       FROM reviews r JOIN orders o ON o.id = r.order_id JOIN users bu ON bu.id = o.buyer_id LEFT JOIN shops sh ON sh.owner_id = o.seller_id
+       WHERE r.author_id = $1 ORDER BY r.created_at DESC LIMIT 50`, [id]),
+  ]);
+  res.json({ toGive, asSeller: { items: asSeller, ...summary(asSeller) }, asBuyer: { items: asBuyer, ...summary(asBuyer) }, given });
+});
+
+// Profil d'un acheteur : visible par lui-même et par les membres qui échangent avec lui
+r.get('/members/:id', async (req, res) => {
+  if (!z.uuid().safeParse(req.params.id).success) throw notFound('Membre introuvable.');
+  const m = await db.one(
+    `SELECT u.id, u.first_name || ' ' || left(u.last_name,1) || '.' name, (u.verification_status = 'verified') verified, u.created_at,
+       (SELECT count(*)::int FROM orders o WHERE o.buyer_id = u.id AND o.status = 'completed') purchases
+     FROM users u WHERE u.id = $1 AND (u.id = $2
+       OR EXISTS (SELECT 1 FROM conversations c WHERE c.buyer_id = u.id AND c.seller_id = $2)
+       OR EXISTS (SELECT 1 FROM orders o WHERE o.buyer_id = u.id AND o.seller_id = $2))`, [req.params.id, req.user.id]);
+  if (!m) throw notFound('Membre introuvable.');
+  const items = await receivedAs('buyer', m.id);
+  res.json({ member: m, items: items.map(({ first_name, last_name, ref, title_snapshot, ...x }) => x), ...summary(items) });
 });
 
 // ---------- Signalements (pas de remboursement par la plateforme) ----------

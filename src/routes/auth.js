@@ -51,7 +51,7 @@ r.post('/otp', otpLimiter, async (req, res) => {
   if (recent.n >= 3) throw bad('Trois codes envoyés récemment. Patientez 15 minutes.', 'rate_limit');
   const code = String(crypto.randomInt(0, 1_000_000)).padStart(6, '0');
   await db.query(`INSERT INTO sms_codes (phone, purpose, code_hash, expires_at) VALUES ($1,$2,$3, now() + interval '10 minutes')`, [b.phone, b.purpose, hashCode(b.phone, code)]);
-  await sendSms(b.phone, `Votre code Sunu-Market : ${code}. Il expire dans 10 minutes. Ne le communiquez à personne.`);
+  await sendSms(b.phone, `Votre code Tsena Market : ${code}. Il expire dans 10 minutes. Ne le communiquez à personne.`);
   // En développement uniquement, le code est renvoyé pour faciliter les essais
   res.json({ sent: true, ...(smsIsConsole() && process.env.NODE_ENV !== 'production' ? { devCode: code } : {}) });
 });

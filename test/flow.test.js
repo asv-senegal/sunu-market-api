@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { execSync } from 'node:child_process';
 import request from 'supertest';
 
-process.env.STORAGE_DIR = '/tmp/sunu-test-storage';
+process.env.STORAGE_DIR = '/tmp/tsena-test-storage';
 const { db } = await import('../src/db.js');
 const { createApp } = await import('../src/app.js');
 const app = createApp();
@@ -74,7 +74,7 @@ test('parcours complet', async () => {
   const days = (new Date(dash.body.subscription.ends_at) - Date.now()) / 864e5;
   // 1 minute de tolérance : l’horloge de la base peut être légèrement en avance sur celle du test
   assert.ok(days > 13.9 && days <= 14 + 1 / 1440, `essai de ${days} jours`);
-  assert.equal((await as(seller).get('/api/me')).body.credits, 500, 'crédits SM-IA offerts pendant l’essai');
+  assert.equal((await as(seller).get('/api/me')).body.credits, 500, 'crédits Tsena IA offerts pendant l’essai');
 
   // Annonce
   const sub = cats.body.items.find((c) => c.slug === 'femmes').subs.find((s) => s.slug === 'beaute');
@@ -94,7 +94,7 @@ test('parcours complet', async () => {
   const detail = await request(app).get(`/api/listings/${id}`);
   assert.equal(detail.body.listing.photos.length, 1);
 
-  // SM-Chat
+  // Tsena Chat
   const self = await as(seller).post('/api/conversations').send({ listingId: id, body: 'test' });
   assert.equal(self.status, 400);
   const conv = await as(buyer).post('/api/conversations').send({ listingId: id, body: 'Bonjour, est-il disponible ?' });
@@ -110,7 +110,7 @@ test('parcours complet', async () => {
   const ord = await as(buyer).post('/api/orders').send({ listingId: id, quantity: 2, deliveryMode: 'hand', payMethod: 'wave' });
   assert.equal(ord.status, 201);
   assert.equal(ord.body.order.total_fcfa, 7000);
-  assert.match(ord.body.order.ref, /^SM-\d+$/);
+  assert.match(ord.body.order.ref, /^TS-\d+$/);
   const oid = ord.body.order.id;
   assert.equal((await as(buyer).post(`/api/orders/${oid}/status`).send({ status: 'accepted' })).status, 403);
   assert.equal((await as(seller).post(`/api/orders/${oid}/status`).send({ status: 'accepted' })).status, 200);

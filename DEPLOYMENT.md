@@ -113,7 +113,7 @@ ORANGE_SMS_SENDER=
 SMS_HTTP_URL=
 SMS_HTTP_TOKEN=
 
-# ---------- SM-IA (voir le guide SM-IA) ----------
+# ---------- Tsena IA (voir le guide Tsena IA) ----------
 ANTHROPIC_API_KEY=
 
 # ---------- Paiements des services (vide = déclaration manuelle confirmée par l'équipe) ----------
@@ -141,7 +141,7 @@ Create an **empty private repository** on GitHub (for example `sunu-market-api`)
 ```bash
 git init
 git add .
-git commit -m "API Sunu-Market"
+git commit -m "API Tsena Market"
 git branch -M main
 git remote add origin https://github.com/<your-account>/sunu-market-api.git
 git push -u origin main
@@ -240,7 +240,7 @@ From now on, every push to `main` deploys by itself.
 |---|---|
 | **Wave** | In the Wave Business dashboard, set the webhook URL `https://api.votredomaine.com/api/payments/webhooks/wave`, then fill `WAVE_API_KEY` and `WAVE_WEBHOOK_SECRET` in `.env`. |
 | **Orange Money** | Notification URL: `https://api.votredomaine.com/api/payments/webhooks/orange-money`. Check the request formats against Sonatel's merchant documentation before enabling it (see the comments in `src/lib/payments.js`). |
-| **SM-IA** | Add `ANTHROPIC_API_KEY` (see the SM-IA setup guide). |
+| **Tsena IA** | Add `ANTHROPIC_API_KEY` (see the Tsena IA setup guide). |
 | **SMS** | Fill the provider settings in `.env`. |
 
 After any change to `.env`, restart the app (N0C → Node.js → **Restart**).

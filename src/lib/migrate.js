@@ -12,7 +12,7 @@ const dir = fileURLToPath(new URL('../../migrations', import.meta.url));
 
 export async function runMigrations({ log = console.log } = {}) {
   return db.tx(async (t) => {
-    await t.query(`SELECT pg_advisory_xact_lock(hashtext('sunu:migrate'))`);
+    await t.query(`SELECT pg_advisory_xact_lock(hashtext('tsena:migrate'))`);
     await t.query('CREATE TABLE IF NOT EXISTS schema_migrations (name text PRIMARY KEY, applied_at timestamptz NOT NULL DEFAULT now())');
     const done = new Set((await t.many('SELECT name FROM schema_migrations')).map((r) => r.name));
     const applied = [];

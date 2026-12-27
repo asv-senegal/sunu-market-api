@@ -1,5 +1,5 @@
 export const slugify = (s) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase()
-  .replace(/[’']/g, '-').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
+  .replace(/&/g, ' et ').replace(/[’']/g, '-').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
 
 // Numéros mobiles sénégalais : 70, 71, 75, 76, 77, 78 (+221 et 9 chiffres)
 export function normalizePhone(input) {

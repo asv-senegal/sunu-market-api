@@ -2,13 +2,14 @@ import { Router } from 'express';
 import { z } from 'zod';
 import { db } from '../db.js';
 import { bad } from '../lib/http.js';
-import { requireAuth, publicUser } from '../lib/auth.js';
+import { requireAuth, publicUser, signToken } from '../lib/auth.js';
 import { kycUpload, removeFile } from '../lib/upload.js';
 import { audit, notify } from '../lib/audit.js';
 import bcrypt from 'bcryptjs';
 import { currentSubscription } from '../lib/shop.js';
 import { optimize } from '../lib/images.js';
 import { balance } from '../lib/credits.js';
+import { opened } from '../lib/reviews.js';
 import { triggerKycPrecheck } from '../lib/smia.js';
 import { NOTIF_GROUPS } from '../lib/audit.js';
 
@@ -93,14 +94,15 @@ r.post('/favorites/:listingId', async (req, res) => {
   res.json({ favorite: !on });
 });
 
-// ---------- Sécurité Et Données (loi n° 2008-12) ----------
+// ---------- Sécurité & Données (loi n° 2008-12) ----------
 r.patch('/password', async (req, res) => {
   const b = z.object({ current: z.string().min(1), next: z.string().min(8, 'Au moins 8 caractères.').max(100) }).parse(req.body);
   const u = await db.one('SELECT password_hash FROM users WHERE id = $1', [req.user.id]);
   if (!(await bcrypt.compare(b.current, u.password_hash))) throw bad('Mot de passe actuel incorrect.', 'bad_password');
   await db.query('UPDATE users SET password_hash = $2, password_changed_at = now(), updated_at = now() WHERE id = $1', [req.user.id, await bcrypt.hash(b.next, 10)]);
   await audit(req.user.id, 'auth.password_changed', `user:${req.user.id}`, {});
-  res.json({ ok: true });
+  // Les autres sessions sont fermées ; celle-ci continue avec un nouveau jeton
+  res.json({ ok: true, token: signToken(req.user) });
 });
 
 // Droit d'accès : copie lisible des données du membre. Les images d'identité ne sont jamais incluses (supprimées après décision).
@@ -111,7 +113,7 @@ r.get('/export', async (req, res) => {
     db.many(`SELECT l.title, l.price_fcfa, l.stock, l.status, l.created_at FROM listings l JOIN shops s ON s.id = l.shop_id WHERE s.owner_id = $1 ORDER BY l.created_at`, [id]),
     db.many(`SELECT ref, title_snapshot, total_fcfa, pay_method, delivery_mode, status, created_at, CASE WHEN buyer_id = $1 THEN 'achat' ELSE 'vente' END sens FROM orders WHERE buyer_id = $1 OR seller_id = $1 ORDER BY created_at`, [id]),
     db.many(`SELECT m.body, m.created_at, (m.sender_id = $1) envoye FROM messages m JOIN conversations c ON c.id = m.conversation_id WHERE c.buyer_id = $1 OR c.seller_id = $1 ORDER BY m.created_at`, [id]),
-    db.many(`SELECT rating, tags, comment, created_at, CASE WHEN author_id = $1 THEN 'donné' ELSE 'reçu' END sens FROM reviews WHERE author_id = $1 OR target_id = $1`, [id]),
+    db.many(`SELECT rating, tags, comment, created_at, CASE WHEN author_id = $1 THEN 'donné' ELSE 'reçu' END sens FROM reviews r WHERE author_id = $1 OR (target_id = $1 AND ${opened('r')})`, [id]),
     db.many('SELECT ref, reason, details, status, decision, created_at FROM reports WHERE reporter_id = $1', [id]),
     db.many('SELECT kind, title, body, created_at FROM notifications WHERE user_id = $1 ORDER BY created_at', [id]),
     db.many('SELECT l.title, f.created_at FROM favorites f JOIN listings l ON l.id = f.listing_id WHERE f.user_id = $1', [id]),
@@ -120,7 +122,7 @@ r.get('/export', async (req, res) => {
   ]);
   const v = await db.many('SELECT doc_type, status, submitted_at, decided_at FROM verifications WHERE user_id = $1', [id]);
   await audit(id, 'data.exported', `user:${id}`, {});
-  res.setHeader('Content-Disposition', 'attachment; filename="mes-donnees-sunu-market.json"');
+  res.setHeader('Content-Disposition', 'attachment; filename="mes-donnees-tsena-market.json"');
   res.json({
     exporteLe: new Date().toISOString(),
     cadre: 'Loi n° 2008-12 sur la protection des données à caractère personnel (Sénégal). Les images de vérification sont supprimées après la décision.',

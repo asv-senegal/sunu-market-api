@@ -1,4 +1,4 @@
-// SM-IA côté commerçant : solde, recharges, assistant, SM-IA Commandes, propositions et journal (P22, P24, P27, P28)
+// Tsena IA côté commerçant : solde, recharges, assistant, Tsena IA Commandes, propositions et journal (P22, P24, P27, P28)
 import { Router } from 'express';
 import { z } from 'zod';
 import { db } from '../db.js';
@@ -53,7 +53,7 @@ r.patch('/', async (req, res) => {
   res.json({ settings: st });
 });
 
-// Couper SM-IA immédiatement (toutes fonctions), réactivable à tout moment
+// Couper Tsena IA immédiatement (toutes fonctions), réactivable à tout moment
 r.post('/power', async (req, res) => {
   const { on } = z.object({ on: z.boolean() }).parse(req.body);
   await aiSettings(req.user.id);
@@ -64,7 +64,7 @@ r.post('/power', async (req, res) => {
 
 r.post('/assistant', idempotent('smia_assistant'), async (req, res) => {
   const { text } = z.object({ text: z.string().trim().min(2).max(1000) }).parse(req.body);
-  if (!(await settings()).smia_assistant_enabled) throw bad('L’Assistant SM-IA est désactivé par l’administration.', 'assistant_off');
+  if (!(await settings()).smia_assistant_enabled) throw bad('L’Assistant Tsena IA est désactivé par l’administration.', 'assistant_off');
   res.json(await assistantChat(req.user.id, text));
 });
 
@@ -81,7 +81,7 @@ r.post('/listings/:id/improve', idempotent('smia_improve'), async (req, res) => 
   res.status(201).json({ action: await improveListing(req.user.id, l) });
 });
 
-// Accord ou refus d'une proposition de SM-IA (rien n'est exécuté sans accord explicite)
+// Accord ou refus d'une proposition de Tsena IA (rien n'est exécuté sans accord explicite)
 r.post('/actions/:id/:decision', async (req, res) => {
   const decision = z.enum(['approve', 'reject']).parse(req.params.decision);
   const out = await db.tx(async (t) => {
@@ -126,7 +126,7 @@ r.get('/journal.csv', async (req, res) => {
   const rows = await db.many(`SELECT to_char(created_at AT TIME ZONE 'Africa/Dakar', 'DD/MM/YYYY HH24:MI') d, source, kind, status, summary, credits FROM ai_actions WHERE user_id = $1 ORDER BY created_at DESC`, [req.user.id]);
   const esc = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
   const csv = ['Date;Source;Action;État;Résumé;Crédits', ...rows.map((x) => [x.d, x.source, x.kind, x.status, x.summary, x.credits].map(esc).join(';'))].join('\r\n');
-  res.set({ 'Content-Type': 'text/csv; charset=utf-8', 'Content-Disposition': 'attachment; filename="journal-sm-ia.csv"' }).send('﻿' + csv);
+  res.set({ 'Content-Type': 'text/csv; charset=utf-8', 'Content-Disposition': 'attachment; filename="journal-tsena-ia.csv"' }).send('﻿' + csv);
 });
 
 export default r;

@@ -1,4 +1,5 @@
 // Espace « Ma Boutique » : création de boutique, essai, abonnement, tableau de bord
+import { ratingOf, receivedAs, summary } from '../lib/reviews.js';
 import { Router } from 'express';
 import { z } from 'zod';
 import { db } from '../db.js';
@@ -34,7 +35,7 @@ r.post('/shop', async (req, res) => {
       [req.user.id, slug, b.name, b.description || null, b.quarter || req.user.quarter, b.universe || null]);
     await t.query(`INSERT INTO subscriptions (shop_id, kind, amount_fcfa, starts_at, ends_at) VALUES ($1,'trial',0,now(), now() + make_interval(days => $2))`, [s.id, trialDays]);
     const pr = await pricing();
-    if (pr.trialCredits > 0) await move(t, req.user.id, pr.trialCredits, 'grant_trial', { note: 'Crédits SM-IA offerts pendant l’essai' });
+    if (pr.trialCredits > 0) await move(t, req.user.id, pr.trialCredits, 'grant_trial', { note: 'Crédits Tsena IA offerts pendant l’essai' });
     await audit(req.user.id, 'shop.created', `shop:${s.id}`, { trialDays, trialCredits: pr.trialCredits }, t);
     await notify(req.user.id, 'trial', 'Votre Essai Gratuit Commence', `Vous avez ${trialDays} jours pour essayer votre boutique.`, '/ma-boutique/abonnement', t);
     return s;
@@ -73,8 +74,8 @@ r.get('/shop', async (req, res) => {
        (SELECT count(*)::int FROM messages m JOIN conversations c ON c.id = m.conversation_id
           WHERE c.seller_id = $1 AND m.sender_id IS DISTINCT FROM $1 AND m.read_at IS NULL) unread_messages,
        (SELECT count(*)::int FROM ai_actions WHERE user_id = $1 AND source = 'chatbot' AND order_id IS NOT NULL AND kind LIKE '%accept%' AND status IN ('done','approved') AND created_at > now() - interval '7 days') ai_orders_week,
-       (SELECT round(avg(rating)::numeric, 1)::float FROM reviews WHERE target_id = $1) rating,
-       (SELECT count(*)::int FROM reviews WHERE target_id = $1) reviews`,
+       (${ratingOf('seller', '$1::uuid')}->>'avg')::float rating,
+       (${ratingOf('seller', '$1::uuid')}->>'count')::int reviews`,
     [req.user.id, shop.id, iv]);
   // Série : par jour (7 ou 30 jours) ou par mois (12 mois), avec la période précédente pour la courbe en pointillés
   const monthly = range === 365;
@@ -103,22 +104,16 @@ r.get('/shop', async (req, res) => {
   res.json({ shop, subscription: sub, range, stats: { ...k, sales_30d: k.sales }, top, series, recent, credits, aiOrders: !!ai?.chatbot_enabled });
 });
 
-// Avis Clients : notes reçues par le commerçant (P16 côté vendeur)
+// Avis Clients : notes ouvertes reçues par le commerçant, et acheteurs à noter en retour (P16 côté vendeur)
 r.get('/reviews', async (req, res) => {
-  const items = await db.many(
-    `SELECT r.id, r.rating, r.tags, r.comment, r.created_at, o.ref, o.title_snapshot, u.first_name, u.last_name,
-       (SELECT r2.rating FROM reviews r2 WHERE r2.order_id = r.order_id AND r2.author_id = $1) my_rating
-     FROM reviews r JOIN orders o ON o.id = r.order_id JOIN users u ON u.id = r.author_id
-     WHERE r.target_id = $1 ORDER BY r.created_at DESC LIMIT 200`, [req.user.id]);
-  const dist = [5, 4, 3, 2, 1].map((n) => ({ stars: n, count: items.filter((x) => x.rating === n).length }));
-  const tags = {};
-  for (const x of items) for (const t of x.tags || []) tags[t] = (tags[t] || 0) + 1;
+  const items = await receivedAs('seller', req.user.id, 200);
   const toReview = await db.many(
-    `SELECT o.id, o.ref, o.title_snapshot, u.first_name, u.last_name, o.updated_at FROM orders o JOIN users u ON u.id = o.buyer_id
+    `SELECT o.id, o.ref, o.title_snapshot, u.first_name, u.last_name, o.updated_at,
+       EXISTS (SELECT 1 FROM reviews r WHERE r.order_id = o.id AND r.target_id = $1) received
+     FROM orders o JOIN users u ON u.id = o.buyer_id
      WHERE o.seller_id = $1 AND o.status = 'completed' AND NOT EXISTS (SELECT 1 FROM reviews r WHERE r.order_id = o.id AND r.author_id = $1)
      ORDER BY o.updated_at DESC LIMIT 20`, [req.user.id]);
-  res.json({ items, average: items.length ? Math.round(items.reduce((a, x) => a + x.rating, 0) / items.length * 10) / 10 : null,
-    distribution: dist, tags: Object.entries(tags).sort((a, b) => b[1] - a[1]).map(([tag, count]) => ({ tag, count })), toReview });
+  res.json({ items, ...summary(items), toReview });
 });
 
 r.patch('/shop', async (req, res) => {
@@ -200,7 +195,7 @@ r.post('/promotions', listingUpload.single('image'), idempotent('promotion'), as
     }).parse(req.body);
     requireRef(b);
     const perDay = await setting(PRICE_KEY[b.kind]);
-    if (perDay == null) throw new HttpError(409, 'Le tarif de ce service n’est pas encore fixé par Sunu-Market.', 'price_unset');
+    if (perDay == null) throw new HttpError(409, 'Le tarif de ce service n’est pas encore fixé par Tsena Market.', 'price_unset');
     if (b.kind === 'campaign' && (b.days < 3 || b.days > 14)) throw bad('Une campagne dure de 3 à 14 jours.', 'days');
     let listing = null;
     if (b.kind !== 'ad') {
@@ -231,7 +226,7 @@ r.get('/shop/orders.csv', async (req, res) => {
        u.first_name || ' ' || left(u.last_name,1) || '.' acheteur FROM orders o JOIN users u ON u.id = o.buyer_id WHERE o.seller_id = $1 ORDER BY o.created_at DESC`, [req.user.id]);
   const esc = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
   const csv = ['Référence;Date;Article;Quantité;Total FCFA;Paiement;Remise;État;Acheteur', ...rows.map((r) => [r.ref, r.date, r.title_snapshot, r.quantity, r.total_fcfa, r.pay_method, r.delivery_mode, r.status, r.acheteur].map(esc).join(';'))].join('\r\n');
-  res.set({ 'Content-Type': 'text/csv; charset=utf-8', 'Content-Disposition': 'attachment; filename="commandes-sunu-market.csv"' }).send('\ufeff' + csv);
+  res.set({ 'Content-Type': 'text/csv; charset=utf-8', 'Content-Disposition': 'attachment; filename="commandes-tsena-market.csv"' }).send('\ufeff' + csv);
 });
 
 export default r;

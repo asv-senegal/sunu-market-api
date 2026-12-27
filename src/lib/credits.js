@@ -1,4 +1,4 @@
-// Portefeuille de crédits SM-IA : solde, octrois, débits à l'usage réel (tokens)
+// Portefeuille de crédits Tsena IA : solde, octrois, débits à l'usage réel (tokens)
 import { db } from '../db.js';
 import { settings } from './settings.js';
 import { HttpError } from './http.js';
@@ -52,4 +52,4 @@ export function quote(amount, p) {
   return { amount, credits, commission, total: amount + commission };
 }
 
-export const insufficient = (need, have) => new HttpError(402, `Crédits SM-IA insuffisants (${need} nécessaires, solde ${have}). Rechargez vos crédits pour continuer.`, 'credits_insufficient');
+export const insufficient = (need, have) => new HttpError(402, `Crédits Tsena IA insuffisants (${need} nécessaires, solde ${have}). Rechargez vos crédits pour continuer.`, 'credits_insufficient');

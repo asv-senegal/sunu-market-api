@@ -166,7 +166,7 @@ ORANGE_SMS_SENDER=
 SMS_HTTP_URL=
 SMS_HTTP_TOKEN=
 
-# ---------- SM-IA ----------
+# ---------- Tsena IA ----------
 ANTHROPIC_API_KEY=
 
 # ---------- Paiements des services (vide = déclaration manuelle confirmée par l'équipe) ----------
@@ -258,7 +258,7 @@ The script pulls the new code, installs packages, applies new database migration
 |---|---|
 | **Wave** | Webhook URL in the Wave Business dashboard: `https://api.votredomaine.com/api/payments/webhooks/wave`; then fill `WAVE_API_KEY` and `WAVE_WEBHOOK_SECRET` in `.env`. |
 | **Orange Money** | Notification URL: `https://api.votredomaine.com/api/payments/webhooks/orange-money`. Check the formats against Sonatel's merchant documentation first (comments in `src/lib/payments.js`). |
-| **SM-IA** | Add `ANTHROPIC_API_KEY`. |
+| **Tsena IA** | Add `ANTHROPIC_API_KEY`. |
 | **SMS** | Fill the provider settings in `.env`. |
 
 After any change to `.env`: `touch ~/sunumarketapi/tmp/restart.txt` (or **Restart** in N0C).
