@@ -4,7 +4,7 @@ import { z } from 'zod';
 import { db } from '../db.js';
 import { bad, notFound } from '../lib/http.js';
 import { requireVerified } from '../lib/auth.js';
-import { balance, usedToday, pricing, quote } from '../lib/credits.js';
+import { balance, costs, usedToday, pricing, quote } from '../lib/credits.js';
 import { createPayment, liveProviders } from '../lib/payments.js';
 import { aiSettings, assistantChat, describeListing, improveListing } from '../lib/smia.js';
 import { montant, settingsOf } from '../lib/pays.js';
@@ -20,12 +20,12 @@ r.get('/', async (req, res) => {
   const [st, bal, today, p, s] = await Promise.all([aiSettings(uid), balance(uid), usedToday(uid), pricing(req.pays), settingsOf(req.pays)]);
   const stats = await db.one(
     `SELECT (SELECT count(*)::int FROM ai_actions WHERE user_id = $1 AND source = 'chatbot' AND kind = 'reply' AND created_at > now() - interval '30 days') replies,
-            (SELECT count(*)::int FROM ai_actions WHERE user_id = $1 AND kind = 'accept_order' AND status = 'done' AND created_at > now() - interval '30 days') accepted,
+            (SELECT count(*)::int FROM negotiations WHERE seller_id = $1 AND status = 'confirmed' AND created_at > now() - interval '30 days') agreed,
             (SELECT coalesce(sum(credits),0)::int FROM ai_calls WHERE user_id = $1 AND created_at > now() - interval '30 days') used_30d,
             (SELECT coalesce(sum(credits),0)::int FROM ai_calls WHERE user_id = $1 AND created_at > now() - interval '7 days') used_7d`, [uid]);
   const tr = (field, rows) => rows.map((x) => ({ ...x, [field]: traduire(x[field], req.langue) }));
   res.json({
-    settings: st, balance: bal, usedToday: today, stats,
+    settings: st, costs: await costs(), balance: bal, usedToday: today, stats,
     // Durée estimée du solde au rythme des 7 derniers jours
     daysLeft: stats.used_7d > 0 ? Math.floor(bal / (stats.used_7d / 7)) : null,
     global: { enabled: !!s.smia_enabled, chatbot: !!s.smia_chatbot_enabled, assistant: !!s.smia_assistant_enabled, configured: !!process.env.ANTHROPIC_API_KEY },
@@ -44,8 +44,8 @@ r.patch('/', async (req, res) => {
     enabled: z.boolean().optional(), autonomy: z.number().int().min(1).max(3).optional(),
     daily_credit_cap: z.number().int().min(0).max(100000).optional(), min_balance_stop: z.number().int().min(0).max(100000).optional(),
     chatbot_enabled: z.boolean().optional(), chatbot_mode: z.enum(['offline', 'always']).optional(),
-    perm_answer: z.boolean().optional(), perm_accept: z.boolean().optional(), perm_meeting: z.boolean().optional(),
-    max_order_fcfa: z.number().int().min(0).max(10_000_000).optional(), meeting_info: z.string().trim().max(400).optional(),
+    perm_answer: z.boolean().optional(), perm_meeting: z.boolean().optional(),
+    meeting_info: z.string().trim().max(400).optional(),
   }).parse(req.body);
   await aiSettings(req.user.id);
   const keys = Object.keys(b);

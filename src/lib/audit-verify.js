@@ -4,7 +4,8 @@
 // horodatage UTC au format YYYY-MM-DD"T"HH24:MI:SS.US avec 6 décimales, encodage de la base).
 // Node recalcule le SHA-256 de ces octets : aucune conversion de date en JavaScript, aucune perte de précision.
 // Une ligne est incohérente si son empreinte ne correspond pas à son contenu, ou si prev_hash ne reprend pas
-// l'empreinte enregistrée de la ligne précédente (la première ligne doit avoir prev_hash vide).
+// l'empreinte enregistrée de la ligne précédente. La première ligne reprend l'empreinte gardée dans audit_anchor
+// quand les lignes de plus d'un an ont été supprimées ; sinon son prev_hash est vide.
 import crypto from 'node:crypto';
 import { db } from '../db.js';
 
@@ -14,7 +15,8 @@ const CANONICAL = `convert_to(coalesce(prev_hash, '') || '|' || id || '|' || coa
 export async function verifyAuditChain({ batchSize = 2000 } = {}) {
   let total = 0, broken = 0, firstBroken = null;
   let lastId = 0;            // pagination par identifiant croissant
-  let previousHash = null;   // empreinte enregistrée de la ligne précédente (lag(hash))
+  // Empreinte enregistrée de la ligne précédente (lag(hash))
+  let previousHash = (await db.one('SELECT hash FROM audit_anchor'))?.hash ?? null;
   for (;;) {
     const rows = await db.many(
       `SELECT id, hash, prev_hash, ${CANONICAL} AS canonical FROM audit_log WHERE id > $1 ORDER BY id LIMIT $2`,

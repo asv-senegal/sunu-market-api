@@ -2,6 +2,8 @@
 //  - console : développement ; le code est écrit dans le journal du serveur (jamais en production)
 //  - http    : passerelle générique (SMS_HTTP_URL + SMS_HTTP_TOKEN), à brancher sur le prestataire retenu [à confirmer]
 //  - orange  : API SMS Orange (OAuth2 client credentials) [identifiants et expéditeur à obtenir auprès de Sonatel]
+import { depenser } from './depenses.js';
+
 const provider = () => process.env.SMS_PROVIDER || (process.env.NODE_ENV === 'production' ? 'http' : 'console');
 export const smsIsConsole = () => provider() === 'console';
 
@@ -20,6 +22,12 @@ async function orangeAuth() {
 }
 
 export async function sendSms(phone, text) {
+  const r = await envoyer(phone, text);
+  // Compté dans le plafond du mois, sauf en développement où rien ne part
+  if (r.ok && !smsIsConsole()) await depenser('sms').catch((e) => console.error('[dépenses]', e.message));
+  return r;
+}
+async function envoyer(phone, text) {
   const p = provider();
   if (p === 'console') { console.log(`[SMS → ${phone}] ${text}`); return { ok: true }; }
   if (p === 'http') {

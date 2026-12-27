@@ -12,7 +12,7 @@ export const refuseIfClosed = () => {
 
 export const accountsOf = (personId) => db.many(
   `SELECT u.id, u.country, u.status, u.verification_status, u.created_at, '•• ' || right(u.phone, 2) phone_end
-   FROM users u WHERE u.person_id = $1 AND u.status <> 'moved' ORDER BY u.created_at`, [personId]);
+   FROM users u WHERE u.person_id = $1 AND u.status NOT IN ('moved','deleted') ORDER BY u.created_at`, [personId]);
 
 // Ville : Dakar au Sénégal, à indiquer ailleurs
 export function cityFor(pays, city) {
@@ -24,7 +24,7 @@ export function cityFor(pays, city) {
 /** Ouvre le compte d'une personne déjà connue dans un autre pays. L'identité vérifiée la suit. */
 export async function openAccount(t, from, pays, { phone, passwordHash, quarter, city, phoneVerified }) {
   const old = await t.one('SELECT * FROM users WHERE person_id = $1 AND country = $2 FOR UPDATE', [from.person_id, pays.code]);
-  if (old && old.status !== 'moved') throw bad('Vous avez déjà un compte dans ce pays.', 'account_exists');
+  if (old && !['moved', 'deleted'].includes(old.status)) throw bad('Vous avez déjà un compte dans ce pays.', 'account_exists');
   const verification = from.verification_status === 'verified' ? 'verified' : 'unverified';
   const values = [from.first_name, from.last_name, phone, passwordHash, quarter || null, city, from.language, verification, phoneVerified];
   // Retour dans un pays quitté : l'ancien compte est rouvert
@@ -101,6 +101,9 @@ export async function moveAccount(user, from, to, data) {
       await t.query(`UPDATE listings SET status = 'paused', updated_at = now() WHERE shop_id = $1 AND status = 'active'`, [shop.id]);
       await t.query(`UPDATE shops SET status = 'moved' WHERE id = $1`, [shop.id]);
     }
+
+    // Les négociations restent dans l'ancien pays : elles s'arrêtent avec le compte
+    await t.query(`UPDATE negotiations SET status = 'stopped', updated_at = now() WHERE (buyer_id = $1 OR seller_id = $1) AND status IN ('running','agreed')`, [src.id]);
 
     let credits = 0;
     if (check.credits > 0) {

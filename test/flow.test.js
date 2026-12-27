@@ -4,6 +4,7 @@ import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { execSync } from 'node:child_process';
 import request from 'supertest';
+import { nette } from './photo.js';
 
 process.env.STORAGE_DIR = '/tmp/tsena-test-storage';
 const { db } = await import('../src/db.js');
@@ -48,7 +49,7 @@ test('parcours complet', async () => {
   // Vérification obligatoire : document + selfie
   for (const tok of [seller, buyer]) {
     const v = await as(tok).post('/api/me/verification').field('docType', 'cni')
-      .attach('document', PNG, { filename: 'doc.png', contentType: 'image/png' }).attach('selfie', PNG, { filename: 's.png', contentType: 'image/png' });
+      .attach('document', nette, { filename: 'doc.jpg', contentType: 'image/jpeg' }).attach('selfie', nette, { filename: 's.jpg', contentType: 'image/jpeg' });
     assert.equal(v.status, 201, JSON.stringify(v.body));
   }
   // Administrateur

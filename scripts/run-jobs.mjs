@@ -8,17 +8,15 @@ import { fileURLToPath } from 'node:url';
 const root = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 try { process.loadEnvFile(path.join(root, '.env')); } catch { /* variables déjà fournies */ }
 
-const { reconcilePayments, sendSubscriptionReminders } = await import('../src/lib/jobs.js');
-const { purgeIdempotencyKeys } = await import('../src/lib/idempotency.js');
+const { JOBS } = await import('../src/lib/jobs.js');
 const { db } = await import('../src/db.js');
 
 const stamp = new Date().toISOString();
 let failed = false;
-for (const [name, fn] of [['rapprochement', reconcilePayments], ['rappels', sendSubscriptionReminders], ['nettoyage', purgeIdempotencyKeys]]) {
+for (const [name, , fn] of JOBS) {
   try {
     const r = await fn();
-    const summary = r?.rowCount !== undefined ? { supprimées: r.rowCount } : r;
-    console.log(`${stamp} [${name}] ${JSON.stringify(summary)}`);
+    console.log(`${stamp} [${name}] ${JSON.stringify(r)}`);
   } catch (e) {
     failed = true;
     console.error(`${stamp} [${name}] échec : ${e.message}`);

@@ -7,7 +7,8 @@ import { db } from '../db.js';
 import { bad, notFound, forbidden } from '../lib/http.js';
 import { requirePerm, STAFF, permsOf } from '../lib/auth.js';
 import { audit, notify } from '../lib/audit.js';
-import { removeFile } from '../lib/upload.js';
+import { controleAutomatique, decider } from '../lib/identite.js';
+import { budget } from '../lib/depenses.js';
 import { markPaid, purposeLabel } from '../lib/payments.js';
 import { ratingOf } from '../lib/reviews.js';
 import { clearSettingsCache, settings } from '../lib/settings.js';
@@ -35,10 +36,10 @@ r.get('/me', async (req, res) => res.json({ role: req.user.role, perms: await pe
 r.get('/stats', async (req, res) => {
   const z = [req.zone.code];
   const k = await db.one(
-    `SELECT (SELECT count(*)::int FROM users WHERE country = $1 AND verification_status = 'verified' AND status <> 'moved') verified_users,
-            (SELECT count(*)::int FROM users WHERE country = $1 AND status <> 'moved') users,
+    `SELECT (SELECT count(*)::int FROM users WHERE country = $1 AND verification_status = 'verified' AND status NOT IN ('moved','deleted')) verified_users,
+            (SELECT count(*)::int FROM users WHERE country = $1 AND status NOT IN ('moved','deleted')) users,
             (SELECT count(*)::int FROM verifications JOIN users vu ON vu.id = user_id AND vu.country = $1 WHERE verifications.status = 'pending') pending_verifications,
-            (SELECT count(*)::int FROM shops WHERE country = $1 AND status <> 'moved') shops,
+            (SELECT count(*)::int FROM shops WHERE country = $1 AND status NOT IN ('moved','deleted')) shops,
             (SELECT count(*)::int FROM subscriptions WHERE country = $1 AND kind = 'annual' AND status = 'active' AND ends_at > now()) paying_shops,
             (SELECT count(*)::int FROM subscriptions WHERE country = $1 AND kind = 'trial' AND status = 'active' AND ends_at > now()) trial_shops,
             (SELECT count(*)::int FROM payments WHERE country = $1 AND status = 'pending' AND provider = 'manual') pending_payments,
@@ -48,7 +49,7 @@ r.get('/stats', async (req, res) => {
             (SELECT coalesce(sum(total_fcfa),0)::int FROM payments WHERE country = $1 AND status = 'paid' AND paid_at > date_trunc('month', now())) revenue_month,
             (SELECT coalesce(sum(CASE WHEN purpose = 'credits' THEN commission_fcfa ELSE total_fcfa END),0)::int FROM payments WHERE country = $1 AND status = 'paid'
                AND paid_at BETWEEN date_trunc('month', now()) - interval '1 month' AND date_trunc('month', now())) revenue_prev,
-            (SELECT count(*)::int FROM users WHERE country = $1 AND verification_status = 'verified' AND status <> 'moved' AND updated_at > now() - interval '30 days') verified_30d,
+            (SELECT count(*)::int FROM users WHERE country = $1 AND verification_status = 'verified' AND status NOT IN ('moved','deleted') AND updated_at > now() - interval '30 days') verified_30d,
             (SELECT count(DISTINCT rp.target_id)::int FROM reports rp WHERE rp.country = $1 AND rp.target_type = 'listing' AND rp.status = 'open') flagged_listings,
             (SELECT count(*)::int FROM reports WHERE country = $1 AND status = 'open' AND created_at < now() - interval '48 hours') late_reports,
             (SELECT count(*)::int FROM subscriptions WHERE country = $1 AND kind = 'trial' AND status = 'active' AND ends_at BETWEEN now() AND now() + interval '7 days') trials_ending,
@@ -100,7 +101,7 @@ r.get('/search', async (req, res) => {
 // Rapport mensuel exportable (bouton « Exporter Le Rapport » du tableau de bord)
 r.get('/report.csv', requirePerm('export'), async (req, res) => {
   const m = await revenueSeries(req.zone.code);
-  const k = await db.one(`SELECT (SELECT count(*)::int FROM users WHERE country = $1 AND verification_status = 'verified' AND status <> 'moved') verified,
+  const k = await db.one(`SELECT (SELECT count(*)::int FROM users WHERE country = $1 AND verification_status = 'verified' AND status NOT IN ('moved','deleted')) verified,
      (SELECT count(*)::int FROM shops WHERE country = $1) shops, (SELECT count(*)::int FROM listings WHERE country = $1 AND status = 'active') listings,
      (SELECT count(*)::int FROM reports WHERE country = $1 AND created_at > date_trunc('month', now())) reports,
      (SELECT count(*)::int FROM orders WHERE country = $1 AND created_at > date_trunc('month', now())) orders`, [req.zone.code]);
@@ -115,9 +116,9 @@ r.get('/report.csv', requirePerm('export'), async (req, res) => {
 r.get('/verifications', requirePerm('verify'), async (req, res) => {
   const { status } = z.object({ status: z.enum(['pending', 'approved', 'rejected']).default('pending') }).parse(req.query);
   res.json({ items: await db.many(
-    `SELECT v.id, v.doc_type, v.status, v.reason, v.submitted_at, v.decided_at, (v.doc_file IS NOT NULL) has_files, v.ai_precheck,
+    `SELECT v.id, v.doc_type, v.status, v.reason, v.submitted_at, v.decided_at, (v.doc_file IS NOT NULL) has_files, v.auto_status, v.auto_checks,
        u.id user_id, u.first_name, u.last_name, u.phone, u.quarter, u.created_at user_since, (u.phone_verified_at IS NOT NULL) phone_verified
-     FROM verifications v JOIN users u ON u.id = v.user_id WHERE v.status = $1 AND u.country = $2 ORDER BY v.submitted_at ASC LIMIT 100`, [status, req.zone.code]) });
+     FROM verifications v JOIN users u ON u.id = v.user_id WHERE v.status = $1 AND u.country = $2 ORDER BY v.submitted_at ASC LIMIT 100`, [status, req.zone.code]), auto: await controleAutomatique() });
 });
 
 r.get('/verifications/:id/file/:kind', requirePerm('verify'), async (req, res) => {
@@ -132,20 +133,7 @@ r.get('/verifications/:id/file/:kind', requirePerm('verify'), async (req, res) =
 r.post('/verifications/:id/decision', requirePerm('verify'), async (req, res) => {
   const b = z.object({ decision: z.enum(['approved', 'rejected']), reason: z.string().trim().max(300).optional() }).parse(req.body);
   if (b.decision === 'rejected' && !b.reason) throw bad('Indiquez le motif du refus.', 'reason_required');
-  const v = await db.tx(async (t) => {
-    const v = await t.one(`SELECT v.* FROM verifications v JOIN users u ON u.id = v.user_id WHERE v.id = $1 AND v.status = 'pending' AND u.country = $2 FOR UPDATE OF v`, [req.params.id, req.zone.code]);
-    if (!v) throw notFound('Dossier introuvable ou déjà traité.');
-    // Minimisation (loi n° 2008-12) : seule la décision est conservée, les images sont supprimées
-    await t.query(`UPDATE verifications SET status = $2, reason = $3, reviewer_id = $4, decided_at = now(), doc_file = NULL, selfie_file = NULL WHERE id = $1`,
-      [v.id, b.decision, b.reason || null, req.user.id]);
-    await t.query(`UPDATE users SET verification_status = $2, updated_at = now() WHERE id = $1`, [v.user_id, b.decision === 'approved' ? 'verified' : 'rejected']);
-    await audit(req.user.id, `verification.${b.decision}`, `user:${v.user_id}`, { reason: b.reason }, t);
-    await notify(v.user_id, 'verification', b.decision === 'approved' ? 'Compte Vérifié' : 'Vérification Refusée',
-      b.decision === 'approved' ? 'Bienvenue sur Tsena Market ! Vous pouvez acheter, écrire et ouvrir votre boutique.' : `Motif : ${b.reason}. Vous pouvez soumettre un nouveau dossier.`,
-      b.decision === 'approved' ? '/' : '/verification', t);
-    return v;
-  });
-  removeFile(v.doc_file); removeFile(v.selfie_file);
+  if (!(await decider(req.params.id, { ...b, reviewerId: req.user.id, zone: req.zone.code }))) throw notFound('Dossier introuvable ou déjà traité.');
   res.json({ ok: true });
 });
 
@@ -170,7 +158,7 @@ r.get('/listings', requirePerm('moderate'), async (req, res) => {
 
 r.post('/listings/:id/remove', requirePerm('moderate'), async (req, res) => {
   const { reason } = z.object({ reason: z.string().trim().min(3).max(300) }).parse(req.body);
-  const l = await db.one(`UPDATE listings l SET status = 'removed' FROM shops sh WHERE l.id = $1 AND l.country = $2 AND sh.id = l.shop_id RETURNING l.id, l.title, sh.owner_id`, [req.params.id, req.zone.code]);
+  const l = await db.one(`UPDATE listings l SET status = 'removed', updated_at = now() FROM shops sh WHERE l.id = $1 AND l.country = $2 AND sh.id = l.shop_id RETURNING l.id, l.title, sh.owner_id`, [req.params.id, req.zone.code]);
   if (!l) throw notFound();
   await audit(req.user.id, 'listing.removed', `listing:${l.id}`, { reason });
   await notify(l.owner_id, 'moderation', 'Annonce Retirée', `« ${l.title} » a été retirée. Motif : ${reason}`, '/ma-boutique/annonces');
@@ -188,7 +176,7 @@ r.get('/shops', requirePerm('moderate'), async (req, res) => {
 
 r.post('/shops/:id/status', requirePerm('moderate'), async (req, res) => {
   const { status, reason } = z.object({ status: z.enum(['active', 'suspended']), reason: z.string().trim().min(3).max(300) }).parse(req.body);
-  const s = await db.one(`UPDATE shops SET status = $2 WHERE id = $1 AND country = $3 AND status <> 'moved' RETURNING id, owner_id, name`, [req.params.id, status, req.zone.code]);
+  const s = await db.one(`UPDATE shops SET status = $2 WHERE id = $1 AND country = $3 AND status NOT IN ('moved','deleted') RETURNING id, owner_id, name`, [req.params.id, status, req.zone.code]);
   if (!s) throw notFound();
   await audit(req.user.id, `shop.${status}`, `shop:${s.id}`, { reason });
   await notify(s.owner_id, 'moderation', status === 'suspended' ? 'Boutique Suspendue' : 'Boutique Réactivée', reason, '/ma-boutique');
@@ -275,7 +263,7 @@ r.post('/reports/:id/decision', requirePerm('moderate'), async (req, res) => {
     const rp = await t.one(`SELECT * FROM reports WHERE id = $1 AND status = 'open' AND country = $2 FOR UPDATE`, [req.params.id, req.zone.code]);
     if (!rp) throw notFound('Signalement introuvable ou déjà traité.');
     const userId = rp.reported_user_id;
-    if (b.decision === 'remove' && rp.target_type === 'listing') await t.query(`UPDATE listings SET status = 'removed' WHERE id = $1`, [rp.target_id]);
+    if (b.decision === 'remove' && rp.target_type === 'listing') await t.query(`UPDATE listings SET status = 'removed', updated_at = now() WHERE id = $1`, [rp.target_id]);
     if (b.decision === 'suspend' && userId) await t.query(`UPDATE users SET status = 'suspended' WHERE id = $1`, [userId]);
     await t.query(`UPDATE reports SET status = 'closed', decision = $2, decided_by = $3, decided_at = now(), decision_note = $4 WHERE id = $1`, [rp.id, b.decision, req.user.id, b.note]);
     const label = { dismiss: 'classé', warn: 'avertissement', remove: 'annonce retirée', suspend: 'compte suspendu' }[b.decision];
@@ -300,7 +288,9 @@ r.get('/revenue', requirePerm('revenue'), async (req, res) => {
   const items = await db.many(
     `SELECT py.*, coalesce(sh.name, u.first_name || ' ' || u.last_name) merchant FROM payments py JOIN users u ON u.id = py.user_id LEFT JOIN shops sh ON sh.id = py.shop_id
      WHERE ${where.join(' AND ')} ORDER BY py.created_at DESC LIMIT 300`, p);
-  res.json({ kpi, items: items.map((x) => ({ ...x, label: traduire(purposeLabel(x.purpose), req.langue) })), series: await revenueSeries(req.zone.code) });
+  res.json({ kpi, items: items.map((x) => ({ ...x, label: traduire(purposeLabel(x.purpose), req.langue) })), series: await revenueSeries(req.zone.code),
+    // Plafond de dépenses : commun à tous les pays, réservé à l'administrateur
+    budget: req.user.role === 'admin' ? await budget() : null });
 });
 
 r.get('/revenue.csv', requirePerm('export'), async (req, res) => {
@@ -426,7 +416,7 @@ r.get('/audit.csv', requirePerm('export'), async (req, res) => {
 // ---------- Pays & langues : ouvrir un pays par réglage (AD3) ----------
 r.get('/countries', requirePerm('settings'), async (_req, res) => {
   const counts = Object.fromEntries((await db.many(
-    `SELECT c.code, (SELECT count(*)::int FROM users u WHERE u.country = c.code AND u.status <> 'moved') members,
+    `SELECT c.code, (SELECT count(*)::int FROM users u WHERE u.country = c.code AND u.status NOT IN ('moved','deleted')) members,
        (SELECT count(*)::int FROM listings l WHERE l.country = c.code AND l.status = 'active') listings FROM countries c`)).map((x) => [x.code, x]));
   res.json({ items: [...(await countries()).values()].map((c) => ({ ...c, fcfa: isFcfa(c), members: counts[c.code].members, listings: counts[c.code].listings, missing: missingToOpen(c) })),
     priceKeys: PRICE_KEYS, defaults: await settings() });

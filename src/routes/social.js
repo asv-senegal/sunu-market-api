@@ -6,9 +6,10 @@ import { db } from '../db.js';
 import { bad, forbidden, notFound } from '../lib/http.js';
 import { requireVerified } from '../lib/auth.js';
 import { audit, notify } from '../lib/audit.js';
-import { VISIBLE, PROMO } from '../lib/shop.js';
 import { opened, ratingOf, receivedAs, summary } from '../lib/reviews.js';
-import { triggerChatbot } from '../lib/smia.js';
+import { triggerChatbot } from '../lib/chatbot.js';
+import { fermer, listeDe, reprendre, triggerReponseVendeur } from '../lib/negociation.js';
+import { getOrCreateConversation, postMessage, visibleListing } from '../lib/echanges.js';
 import { listingUpload, kycUpload, removeFile } from '../lib/upload.js';
 import { optimize } from '../lib/images.js';
 import { idempotent } from '../lib/idempotency.js';
@@ -21,26 +22,6 @@ const PAY = { wave: 'Wave', orange_money: 'Orange Money', cash: 'espèces' };
 
 // Messages écrits par l'application (commandes, étapes) : lus dans la langue du membre. Ceux des membres ne changent pas.
 const lire = (req, m) => (m.sender_id === null || m.kind === 'order' || m.kind === 'system' ? { ...m, body: traduire(m.body, req.langue) } : m);
-
-async function visibleListing(t, id, pays) {
-  const l = await t.one(
-    `SELECT l.*, sh.owner_id, coalesce(${PROMO}, l.price_fcfa) unit_price FROM listings l JOIN shops sh ON sh.id = l.shop_id WHERE l.id = $1 AND l.country = $2 AND ${VISIBLE}`, [id, pays.code]);
-  if (!l) throw notFound('Annonce introuvable ou indisponible.');
-  return l;
-}
-
-async function getOrCreateConversation(t, listing, buyerId) {
-  if (listing.owner_id === buyerId) throw bad('Vous ne pouvez pas écrire à votre propre boutique.', 'self');
-  return (await t.one('SELECT * FROM conversations WHERE listing_id = $1 AND buyer_id = $2', [listing.id, buyerId]))
-    || t.one('INSERT INTO conversations (listing_id, buyer_id, seller_id) VALUES ($1,$2,$3) RETURNING *', [listing.id, buyerId, listing.owner_id]);
-}
-
-async function postMessage(t, convId, senderId, body, kind = 'text', orderId = null) {
-  const m = await t.one('INSERT INTO messages (conversation_id, sender_id, kind, body, order_id) VALUES ($1,$2,$3,$4,$5) RETURNING *',
-    [convId, senderId, kind, body, orderId]);
-  await t.query('UPDATE conversations SET last_message_at = now() WHERE id = $1', [convId]);
-  return m;
-}
 
 async function myConversation(id, userId) {
   if (!z.uuid().safeParse(id).success) throw notFound('Conversation introuvable.');
@@ -70,6 +51,7 @@ r.post('/conversations', async (req, res) => {
   const conv = await db.tx(async (t) => {
     const l = await visibleListing(t, b.listingId, req.pays);
     const c = await getOrCreateConversation(t, l, req.user.id);
+    await reprendre(t, c.id);
     await postMessage(t, c.id, req.user.id, b.body);
     await notify(l.owner_id, 'message', 'Nouveau Message Tsena Chat', b.body.slice(0, 120), `/messages/${c.id}`, t);
     return c;
@@ -92,20 +74,23 @@ r.get('/conversations/:id', async (req, res) => {
      FROM conversations c JOIN users bu ON bu.id = c.buyer_id LEFT JOIN listings l ON l.id = c.listing_id LEFT JOIN shops sh ON sh.owner_id = c.seller_id
      WHERE c.id = $1`, [c.id]);
   const orders = await db.many('SELECT id, ref, status, total_fcfa, pay_method, delivery_mode, meeting_place, meeting_at FROM orders WHERE conversation_id = $1 ORDER BY created_at DESC', [c.id]);
+  // Prix trouvé ou négociation en cours : jamais la limite de l'autre membre
+  const negotiation = (await listeDe(req.user.id, `n.conversation_id = $2 AND n.status IN ('running','agreed')`, [c.id]))[0] || null;
   const smia = await db.one(`SELECT (s.enabled AND s.chatbot_enabled) AS active FROM ai_settings s WHERE s.user_id = $1`, [c.seller_id]);
-  res.json({ conversation: { ...c, ...meta, iAmSeller: c.seller_id === req.user.id, smiaActive: !!smia?.active }, messages: messages.map((m) => lire(req, m)), orders });
+  res.json({ conversation: { ...c, ...meta, iAmSeller: c.seller_id === req.user.id, smiaActive: !!smia?.active }, negotiation, messages: messages.map((m) => lire(req, m)), orders });
 });
 
 r.post('/conversations/:id/messages', idempotent('message'), async (req, res) => {
   const c = await myConversation(req.params.id, req.user.id);
   const { body } = z.object({ body: z.string().trim().min(1).max(2000) }).parse(req.body);
   const m = await db.tx(async (t) => {
+    if (c.buyer_id === req.user.id) await reprendre(t, c.id);
     const m = await postMessage(t, c.id, req.user.id, body);
     const other = c.buyer_id === req.user.id ? c.seller_id : c.buyer_id;
     await notify(other, 'message', 'Nouveau Message Tsena Chat', body.slice(0, 120), `/messages/${c.id}`, t);
     return m;
   });
-  if (c.buyer_id === req.user.id) triggerChatbot(c.id);
+  if (c.buyer_id === req.user.id) triggerChatbot(c.id); else triggerReponseVendeur(c.id);
   res.status(201).json({ message: m });
 });
 
@@ -140,6 +125,7 @@ r.post('/orders', idempotent('order'), async (req, res) => {
     if (!l.delivery.includes(b.deliveryMode)) throw bad('Ce mode de remise n’est pas proposé.', 'delivery');
     if (b.quantity > l.stock) throw bad('Quantité supérieure au stock disponible.', 'stock');
     const c = await getOrCreateConversation(t, l, req.user.id);
+    await fermer(t, c.id);
     const o = await t.one(
       `INSERT INTO orders (listing_id, conversation_id, buyer_id, seller_id, title_snapshot, unit_price_fcfa, quantity, total_fcfa, delivery_mode, pay_method, note)
        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) RETURNING *`,
@@ -161,7 +147,8 @@ r.get('/orders', async (req, res) => {
        EXISTS (SELECT 1 FROM reviews rv WHERE rv.order_id = o.id AND rv.author_id = $1) reviewed,
        EXISTS (SELECT 1 FROM reviews rv WHERE rv.order_id = o.id AND rv.target_id = $1) received,
        EXISTS (SELECT 1 FROM reports rp WHERE rp.target_type = 'order' AND rp.target_id = o.id AND rp.status = 'open') reported,
-       EXISTS (SELECT 1 FROM ai_actions a WHERE a.order_id = o.id AND a.kind = 'accept_order') by_ai
+       EXISTS (SELECT 1 FROM ai_actions a WHERE a.order_id = o.id AND a.kind = 'accept_order')
+         OR EXISTS (SELECT 1 FROM negotiations n WHERE n.order_id = o.id) by_ai
      FROM orders o JOIN users bu ON bu.id = o.buyer_id LEFT JOIN shops sh ON sh.owner_id = o.seller_id
      WHERE ${role === 'buyer' ? 'o.buyer_id' : 'o.seller_id'} = $1 ORDER BY o.created_at DESC LIMIT 200`, [req.user.id]) });
 });
@@ -210,7 +197,7 @@ r.post('/orders/:id/status', async (req, res) => {
     if (!rule.from.includes(o.status)) throw bad(`Impossible depuis l’état actuel (${o.status}).`, 'bad_transition');
     if (b.status === 'scheduled' && !b.meetingPlace) throw bad('Indiquez le lieu de remise.', 'meeting_place');
     const u = await t.one(
-      `UPDATE orders SET status = $2, meeting_place = coalesce($3, meeting_place), meeting_at = coalesce($4, meeting_at), updated_at = now() WHERE id = $1 RETURNING *`,
+      `UPDATE orders SET status = $2, meeting_place = coalesce($3, meeting_place), meeting_at = coalesce($4, meeting_at), completed_at = CASE WHEN $2 = 'completed' THEN now() END, updated_at = now() WHERE id = $1 RETURNING *`,
       [o.id, b.status, b.meetingPlace ?? null, b.meetingAt ?? null]);
     if (b.status === 'completed' && o.listing_id) {
       await t.query(`UPDATE listings SET stock = greatest(stock - $2, 0), status = CASE WHEN stock - $2 <= 0 THEN 'sold' ELSE status END WHERE id = $1`, [o.listing_id, o.quantity]);

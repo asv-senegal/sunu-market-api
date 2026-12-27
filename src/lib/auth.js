@@ -39,8 +39,8 @@ async function readToken(req, _res, next) {
   try {
     req.user = await db.one(
       `SELECT id, first_name, last_name, phone, quarter, city, country, language, person_id, role, verification_status, status, last_seen_at, created_at, deletion_requested_at, password_changed_at FROM users WHERE id = $1`, [sub]);
-    // Compte déménagé : l'ancien compte est fermé
-    if (req.user?.status === 'moved') { req.user = undefined; return next(); }
+    // Compte déménagé ou supprimé : la session est fermée
+    if (['moved', 'deleted'].includes(req.user?.status)) { req.user = undefined; return next(); }
     // Mot de passe changé après l'ouverture de la session : les anciennes sessions sont fermées
     if (req.user?.password_changed_at && iat < Math.floor(new Date(req.user.password_changed_at).getTime() / 1000)) { req.user = undefined; return next(); }
     // Présence du commerçant (Tsena IA Commandes répond quand il est hors ligne)

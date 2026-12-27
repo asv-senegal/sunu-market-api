@@ -7,10 +7,11 @@ import { kycUpload, removeFile } from '../lib/upload.js';
 import { audit, notify } from '../lib/audit.js';
 import bcrypt from 'bcryptjs';
 import { currentSubscription } from '../lib/shop.js';
-import { optimize } from '../lib/images.js';
+import { estNette, optimize } from '../lib/images.js';
 import { balance } from '../lib/credits.js';
 import { opened } from '../lib/reviews.js';
-import { triggerKycPrecheck } from '../lib/smia.js';
+import { background } from '../lib/smia.js';
+import { controler } from '../lib/identite.js';
 import { NOTIF_GROUPS } from '../lib/audit.js';
 import { traduire } from '../lib/langue.js';
 import { accountsOf } from '../lib/comptes.js';
@@ -52,6 +53,9 @@ r.post('/verification', kycUpload.fields([{ name: 'document', maxCount: 1 }, { n
     const { docType } = z.object({ docType: z.enum(['cni', 'passport', 'residence']) }).parse(req.body);
     if (!doc || !selfie) throw bad('La pièce d’identité et le selfie sont tous deux obligatoires.', 'kyc_missing');
     if (['pending', 'verified'].includes(req.user.verification_status)) throw bad('Un dossier est déjà en cours ou validé.', 'kyc_exists');
+    for (const [f, code] of [[doc, 'photo_document'], [selfie, 'photo_selfie']]) {
+      if (!(await estNette(f.path).catch(() => false))) throw bad('Votre photo n’est pas assez nette. Reprenez-la à la lumière du jour, sans reflet. Vos informations sont déjà enregistrées.', code);
+    }
     // Recadrage et suppression des métadonnées (position GPS, appareil) avant stockage
     await optimize(doc, { max: 1600, quality: 82, format: 'jpeg' });
     await optimize(selfie, { max: 1200, quality: 82, format: 'jpeg' });
@@ -61,7 +65,7 @@ r.post('/verification', kycUpload.fields([{ name: 'document', maxCount: 1 }, { n
       await audit(req.user.id, 'verification.submitted', `user:${req.user.id}`, { docType }, t);
       return v.id;
     });
-    triggerKycPrecheck(vid);
+    background(controler(vid));
     res.status(201).json({ status: 'pending' });
   } catch (e) { clean(); throw e; }
 });
@@ -118,7 +122,7 @@ r.get('/export', async (req, res) => {
   const id = req.user.id;
   // Comptes fermés par un déménagement : leurs données restent accessibles au membre
   const ids = [id, ...(await db.many('SELECT id FROM users WHERE moved_to = $1', [id])).map((x) => x.id)];
-  const [shops, listings, orders, messages, reviews, reports, notifications, favorites, payments, credits] = await Promise.all([
+  const [shops, listings, orders, messages, reviews, reports, notifications, favorites, payments, credits, missions, negotiations, floors] = await Promise.all([
     db.many('SELECT name, slug, description, quarter, city, country, created_at FROM shops WHERE owner_id = ANY($1)', [ids]),
     db.many(`SELECT l.title, l.price_fcfa, l.currency, l.stock, l.status, l.created_at FROM listings l JOIN shops s ON s.id = l.shop_id WHERE s.owner_id = ANY($1) ORDER BY l.created_at`, [ids]),
     db.many(`SELECT ref, title_snapshot, total_fcfa, currency, pay_method, delivery_mode, status, created_at, CASE WHEN buyer_id = ANY($1) THEN 'achat' ELSE 'vente' END sens FROM orders WHERE buyer_id = ANY($1) OR seller_id = ANY($1) ORDER BY created_at`, [ids]),
@@ -129,6 +133,10 @@ r.get('/export', async (req, res) => {
     db.many('SELECT l.title, f.created_at FROM favorites f JOIN listings l ON l.id = f.listing_id WHERE f.user_id = ANY($1)', [ids]),
     db.many('SELECT ref, purpose, total_fcfa, currency, status, created_at FROM payments WHERE user_id = ANY($1) ORDER BY created_at', [ids]),
     db.many('SELECT delta, kind, note, created_at FROM credit_ledger WHERE user_id = ANY($1) ORDER BY created_at', [ids]),
+    db.many('SELECT query, zone, budget_fcfa, currency, credits, created_at FROM missions WHERE user_id = ANY($1) ORDER BY created_at', [ids]),
+    db.many(`SELECT l.title, n.status, n.price_fcfa, CASE WHEN n.buyer_id = ANY($1) THEN n.budget_fcfa END budget_fcfa, n.created_at, CASE WHEN n.buyer_id = ANY($1) THEN 'achat' ELSE 'vente' END sens
+      FROM negotiations n JOIN listings l ON l.id = n.listing_id WHERE n.buyer_id = ANY($1) OR n.seller_id = ANY($1) ORDER BY n.created_at`, [ids]),
+    db.many('SELECT l.title, f.floor_fcfa FROM listing_floors f JOIN listings l ON l.id = f.listing_id JOIN shops s ON s.id = l.shop_id WHERE s.owner_id = ANY($1)', [ids]),
   ]);
   const v = await db.many('SELECT doc_type, status, submitted_at, decided_at FROM verifications WHERE user_id = ANY($1)', [ids]);
   await audit(id, 'data.exported', `user:${id}`, {});
@@ -137,7 +145,7 @@ r.get('/export', async (req, res) => {
     exporteLe: new Date().toISOString(),
     cadre: 'Loi n° 2008-12 sur la protection des données à caractère personnel (Sénégal). Les images de vérification sont supprimées après la décision.',
     profil: publicUser(req.user), verifications: v, boutique: shops[0] || null, boutiques: shops, comptesParPays: await accountsOf(req.user.person_id), annonces: listings, commandes: orders, messages, avis: reviews,
-    signalements: reports, notifications, favoris: favorites, paiements: payments, creditsSmIa: credits,
+    signalements: reports, notifications, favoris: favorites, paiements: payments, creditsTsenaIA: credits, recherches: missions, negociations: negotiations, prixMinimums: floors,
   });
 });
 
