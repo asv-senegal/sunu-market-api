@@ -82,7 +82,7 @@ export async function sendSubscriptionReminders({ at = new Date() } = {}) {
     const subs = await t.many(
       `SELECT s.id, s.kind, s.ends_at, s.country, sh.owner_id
        FROM subscriptions s JOIN shops sh ON sh.id = s.shop_id
-       WHERE s.status = 'active' AND sh.status = 'active'
+       WHERE s.status = 'active' AND sh.status = 'active' AND NOT sh.provisional
          AND s.ends_at BETWEEN $1::timestamptz - interval '3 days' AND $1::timestamptz + interval '7 days'
          AND s.ends_at = (SELECT max(s2.ends_at) FROM subscriptions s2 WHERE s2.shop_id = s.shop_id AND s2.status = 'active')
          AND NOT EXISTS (SELECT 1 FROM payments p WHERE p.shop_id = sh.id AND p.purpose = 'subscription' AND p.status = 'pending')`, [at]);

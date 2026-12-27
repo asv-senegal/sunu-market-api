@@ -262,5 +262,9 @@
  "Négociation « {titre} » : prix trouvé": "Negotiation “{titre}”: price found",
  "Négociation « {titre} » : pas d’accord": "Negotiation “{titre}”: no agreement",
  "Négociation « {titre} » : offre envoyée": "Negotiation “{titre}”: offer sent",
- "Négociation « {titre} » : prix maintenu": "Negotiation “{titre}”: price kept"
+ "Négociation « {titre} » : prix maintenu": "Negotiation “{titre}”: price kept",
+ "Une boutique fixe doit indiquer son adresse.": "A physical shop must give its address.",
+ "Ce lien ne correspond pas au réseau choisi.": "This link does not match the selected network.",
+ "Trop de caractéristiques.": "Too many details.",
+ "Cette boutique est provisoire : elle montre le marché avant l’ouverture. Commandes et messages ouvriront avec les vraies boutiques.": "This is a temporary shop: it shows the market before it opens. Orders and messages will open with the real shops."
 }

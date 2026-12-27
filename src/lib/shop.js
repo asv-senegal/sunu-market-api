@@ -6,6 +6,9 @@ export const ACTIVE_SUB = `EXISTS (SELECT 1 FROM subscriptions sb WHERE sb.shop_
 export const VISIBLE = `l.status = 'active' AND sh.status = 'active' AND ${ACTIVE_SUB}
   AND EXISTS (SELECT 1 FROM users ow WHERE ow.id = sh.owner_id AND ow.verification_status = 'verified' AND ow.status = 'active')`;
 
+// Particulier, vendeur en ligne, boutique fixe
+export const KINDS = ['individual', 'online', 'fixed'];
+
 export const currentSubscription = (db, shopId) => db.one(
   `SELECT * FROM subscriptions WHERE shop_id = $1 AND status = 'active' AND ends_at > now() ORDER BY ends_at DESC LIMIT 1`, [shopId]);
 

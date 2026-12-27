@@ -85,7 +85,7 @@ export async function chercher(user, pays, { query, zone, budget }) {
            SELECT l.id, l.created_at, ts_rank(l.search, websearch_to_tsquery('french', $2)) rang,
              ($5::text IS NOT NULL AND (sh.quarter ILIKE '%' || $5 || '%' OR sh.city ILIKE '%' || $5 || '%')) proche
            FROM listings l JOIN shops sh ON sh.id = l.shop_id
-           WHERE ${VISIBLE} AND l.country = $3 AND l.stock > 0 AND sh.owner_id <> $6 AND coalesce(${PROMO}, l.price_fcfa) BETWEEN 1 AND $4
+           WHERE ${VISIBLE} AND NOT sh.provisional AND l.country = $3 AND l.stock > 0 AND sh.owner_id <> $6 AND coalesce(${PROMO}, l.price_fcfa) BETWEEN 1 AND $4
              AND l.search @@ websearch_to_tsquery('french', $2) ORDER BY proche DESC, rang DESC, l.created_at DESC LIMIT 12) x`,
         [m.id, q, pays.code, Math.floor(budget / 0.8), zone || null, user.id]);
     }

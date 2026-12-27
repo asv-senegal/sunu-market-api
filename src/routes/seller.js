@@ -7,10 +7,11 @@ import { bad, notFound } from '../lib/http.js';
 import { requireVerified } from '../lib/auth.js';
 import { slugify } from '../lib/text.js';
 import { audit, notify } from '../lib/audit.js';
-import { currentSubscription } from '../lib/shop.js';
+import { KINDS, currentSubscription } from '../lib/shop.js';
 import { createPayment, liveProviders } from '../lib/payments.js';
 import { move, pricing } from '../lib/credits.js';
-import { listingUpload, removeFile } from '../lib/upload.js';
+import path from 'node:path';
+import { listingUpload, publicDir, removeFile } from '../lib/upload.js';
 import { optimize } from '../lib/images.js';
 import { forbidden, HttpError } from '../lib/http.js';
 
@@ -20,19 +21,32 @@ r.use(['/shop', '/subscription', '/promotions'], requireVerified);
 import { devise, settingOf } from '../lib/pays.js';
 import { idempotent } from '../lib/idempotency.js';
 
+const court = (n) => z.string().trim().max(n).optional();
+const LIEU = { region: court(80), commune: court(80), address: court(160) };
+// Une boutique fixe se trouve quelque part ; un particulier ou un vendeur en ligne choisit de le dire ou non
+const adresseObligatoire = (kind, address) => { if (kind === 'fixed' && !address) throw bad('Une boutique fixe doit indiquer son adresse.', 'address_required'); };
+const lienDe = (domaine) => z.string().trim().max(200).refine((v) => { try { const u = new URL(v); return u.protocol === 'https:' && (u.hostname === domaine || u.hostname.endsWith(`.${domaine}`)); } catch { return false; } }, 'Ce lien ne correspond pas au réseau choisi.').optional();
+export const COULEURS = ['#1B2A6B', '#8C2F5B', '#7A4A1E', '#0E6A70', '#2B2B2F'];
+const theme = z.object({
+  color: z.enum(COULEURS).default(COULEURS[0]), template: z.enum(['vitrine', 'magazine', 'catalogue']).default('vitrine'), announcement: court(120),
+  facebook: lienDe('facebook.com'), instagram: lienDe('instagram.com'), tiktok: lienDe('tiktok.com'),
+});
+const zones = z.array(z.object({ zone: z.string().trim().min(2).max(60), price: z.coerce.number().int().min(0).max(1_000_000), delay: z.string().trim().max(40).default('') })).max(12);
+
 // Créer sa boutique : démarre l'essai gratuit (14 jours, paramétrable)
 r.post('/shop', async (req, res) => {
   const b = z.object({
     name: z.string().trim().min(3).max(60), description: z.string().trim().max(600).optional(),
-    quarter: z.string().trim().max(80).optional(), universe: z.coerce.number().int().optional(),
+    quarter: z.string().trim().max(80).optional(), universe: z.coerce.number().int().optional(), kind: z.enum(KINDS).default('online'), ...LIEU,
   }).parse(req.body);
+  adresseObligatoire(b.kind, b.address);
   if (await db.one('SELECT 1 FROM shops WHERE owner_id = $1', [req.user.id])) throw bad('Vous avez déjà une boutique.', 'shop_exists');
   let slug = slugify(b.name) || 'boutique';
   if (await db.one('SELECT 1 FROM shops WHERE slug = $1 AND country = $2', [slug, req.pays.code])) slug += '-' + Math.random().toString(36).slice(2, 6);
   const trialDays = Number(await settingOf('trial_days', req.pays)) || 14;
   const shop = await db.tx(async (t) => {
-    const s = await t.one(`INSERT INTO shops (owner_id, slug, name, description, quarter, universe, city, pay_methods) VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING *`,
-      [req.user.id, slug, b.name, b.description || null, b.quarter || req.user.quarter, b.universe || null, req.user.city, req.pays.pay_methods]);
+    const s = await t.one(`INSERT INTO shops (owner_id, slug, name, description, quarter, universe, city, pay_methods, kind, region, commune, address) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) RETURNING *`,
+      [req.user.id, slug, b.name, b.description || null, b.quarter || req.user.quarter, b.universe || null, req.user.city, req.pays.pay_methods, b.kind, b.region || null, b.commune || null, b.address || null]);
     await t.query(`INSERT INTO subscriptions (shop_id, kind, amount_fcfa, starts_at, ends_at) VALUES ($1,'trial',0,now(), now() + make_interval(days => $2))`, [s.id, trialDays]);
     const pr = await pricing(req.pays);
     if (pr.trialCredits > 0) await move(t, req.user.id, pr.trialCredits, 'grant_trial', { note: 'Crédits Tsena IA offerts pendant l’essai' });
@@ -123,15 +137,37 @@ r.patch('/shop', async (req, res) => {
     hours: z.string().trim().max(120).optional(), meetingPlace: z.string().trim().max(120).optional(),
     deliveryModes: z.array(z.enum(['hand', 'delivery', 'pickup'])).min(1, 'Choisissez au moins un mode de remise.').optional(),
     payMethods: z.array(z.enum(['wave', 'orange_money', 'cash'])).min(1, 'Choisissez au moins un moyen de paiement.').optional(),
-    vacation: z.boolean().optional() }).parse(req.body);
+    vacation: z.boolean().optional(), kind: z.enum(KINDS).optional(), ...LIEU, theme: theme.optional(), deliveryZones: zones.optional(),
+    // null : le vendeur retire sa boutique de la carte
+    position: z.object({ lat: z.number().min(-90).max(90), lng: z.number().min(-180).max(180) }).nullable().optional() }).parse(req.body);
+  adresseObligatoire(b.kind ?? shop.kind, b.address ?? shop.address);
   const s = await db.one(
     `UPDATE shops SET name = coalesce($2,name), description = coalesce($3,description), quarter = coalesce($4,quarter), universe = coalesce($5,universe),
        hours = coalesce($6,hours), meeting_place = coalesce($7,meeting_place), delivery_modes = coalesce($8,delivery_modes), pay_methods = coalesce($9,pay_methods),
-       vacation = coalesce($10,vacation)
+       vacation = coalesce($10,vacation), kind = coalesce($11,kind), region = coalesce($12,region), commune = coalesce($13,commune), address = coalesce($14,address),
+       theme = coalesce($15,theme), delivery_zones = coalesce($16,delivery_zones), lat = CASE WHEN $17 THEN $18 ELSE lat END, lng = CASE WHEN $17 THEN $19 ELSE lng END
      WHERE id = $1 RETURNING *`, [shop.id, b.name ?? null, b.description ?? null, b.quarter ?? null, b.universe ?? null,
-       b.hours ?? null, b.meetingPlace ?? null, b.deliveryModes ?? null, b.payMethods ?? null, b.vacation ?? null]);
-  await audit(req.user.id, 'shop.settings', `shop:${shop.id}`, b);
+       b.hours ?? null, b.meetingPlace ?? null, b.deliveryModes ?? null, b.payMethods ?? null, b.vacation ?? null, b.kind ?? null, b.region ?? null, b.commune ?? null, b.address ?? null,
+       b.theme ?? null, b.deliveryZones ? JSON.stringify(b.deliveryZones) : null, b.position !== undefined, b.position?.lat ?? null, b.position?.lng ?? null]);
+  // Le journal garde les champs modifiés, jamais l'adresse ni la position
+  const { address: _a, position: _p, ...trace } = b;
+  await audit(req.user.id, 'shop.settings', `shop:${shop.id}`, trace);
   res.json({ shop: s });
+});
+
+// Bannière et logo de la boutique
+r.post('/shop/images', listingUpload.fields([{ name: 'banner', maxCount: 1 }, { name: 'logo', maxCount: 1 }]), async (req, res) => {
+  const files = Object.values(req.files || {}).flat();
+  try {
+    const shop = await myShop(req.user.id);
+    if (!files.length) throw bad('Ajoutez au moins une photo.', 'photo_required');
+    for (const f of files) await optimize(f, f.fieldname === 'logo' ? { max: 320 } : { max: 1600 });
+    const url = (k) => (req.files[k]?.[0] ? `/files/listings/${req.files[k][0].filename}` : null);
+    const s = await db.one('UPDATE shops SET banner = coalesce($2,banner), logo = coalesce($3,logo) WHERE id = $1 RETURNING banner, logo', [shop.id, url('banner'), url('logo')]);
+    // L'ancienne image envoyée par le vendeur n'est plus utile
+    for (const k of ['banner', 'logo']) if (s[k] !== shop[k] && shop[k]?.startsWith('/files/listings/')) removeFile(path.join(publicDir, 'listings', path.basename(shop[k])));
+    res.json({ shop: s });
+  } catch (e) { files.forEach((f) => removeFile(f.path)); throw e; }
 });
 
 r.get('/shop/listings', async (req, res) => {

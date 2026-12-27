@@ -81,6 +81,7 @@ export async function moveAccount(user, from, to, data) {
          ON CONFLICT (owner_id) DO UPDATE SET slug = EXCLUDED.slug, name = EXCLUDED.name, description = EXCLUDED.description, quarter = EXCLUDED.quarter, city = EXCLUDED.city,
            universe = EXCLUDED.universe, banner = EXCLUDED.banner, delivery_modes = EXCLUDED.delivery_modes, pay_methods = EXCLUDED.pay_methods, status = EXCLUDED.status RETURNING id`,
         [neu.id, slug, shop.name, shop.description, neu.quarter, neu.city, shop.universe, shop.banner, shop.delivery_modes, payMethods, shop.status]);
+      await t.query('UPDATE shops n SET kind = o.kind, theme = o.theme, logo = o.logo FROM shops o WHERE n.id = $1 AND o.id = $2', [s.id, shop.id]);
       // Nouvel abonnement dans le nouveau pays : l'ancien reste dans l'ancien pays. Un pays déjà habité ne redonne pas d'essai.
       if (!(await t.one('SELECT 1 FROM subscriptions WHERE shop_id = $1', [s.id]))) {
         await t.query(`INSERT INTO subscriptions (shop_id, kind, amount_fcfa, starts_at, ends_at) VALUES ($1,'trial',0,now(), now() + make_interval(days => $2))`,
