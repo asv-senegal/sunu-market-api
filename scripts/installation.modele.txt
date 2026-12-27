@@ -1,0 +1,9 @@
+Mot de passe de la base :
+Téléphone :
+Prénom :
+Nom :
+Mot de passe administrateur :
+
+Écrivez chaque réponse après les deux points, puis enregistrez.
+Téléphone : numéro sénégalais, par exemple 771234567. Mot de passe administrateur : 12 caractères au moins.
+Ce fichier est effacé tout seul dès que l'installation a réussi.
