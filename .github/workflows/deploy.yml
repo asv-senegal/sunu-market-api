@@ -96,7 +96,7 @@ jobs:
         run: |
           mkdir -p deploy/tmp
           cp -r src migrations scripts deploy/
-          cp package.json package-lock.json server.cjs .env.example deploy/
+          cp package.json package-lock.json server.cjs server.cjs.js .env.example deploy/
           rm -f deploy/scripts/check-smia-guards.mjs
           echo "${GITHUB_SHA} $(date -u +%Y-%m-%dT%H:%M:%SZ)" > deploy/tmp/restart.txt
 

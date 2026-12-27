@@ -4,7 +4,9 @@ import bcrypt from 'bcryptjs';
 import { db } from '../src/db.js';
 import { normalizePhone } from '../src/lib/text.js';
 
-const [phoneIn, password, first = 'Admin', last = 'Tsena Market'] = process.argv.slice(2);
+// Le mot de passe peut venir de ADMIN_PASSWORD, pour ne pas rester dans l'historique du terminal.
+const [phoneIn, passwordArg, first = 'Admin', last = 'Tsena Market'] = process.argv.slice(2);
+const password = passwordArg || process.env.ADMIN_PASSWORD;
 const phone = normalizePhone(phoneIn);
 if (!phone || !password || password.length < 12) {
   console.error('Usage : create-admin <téléphone sénégalais> <mot de passe de 12 caractères minimum> [prénom] [nom]');

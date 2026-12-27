@@ -98,3 +98,14 @@ test('un envoi illisible, trop lourd ou à une adresse inconnue reçoit une rép
   const unknown = await request(app).get('/inconnu');
   assert.deepEqual([unknown.status, unknown.body.error], [404, 'Adresse inconnue.']);
 });
+
+test('inscriptions fermées : aucun numéro enregistré, connexion conservée', async () => {
+  process.env.INSCRIPTIONS_FERMEES = '1';
+  try {
+    const otp = await request(app).post('/api/auth/otp').send({ phone: '770001099', purpose: 'register' });
+    assert.equal(otp.status, 403); assert.equal(otp.body.code, 'registration_closed');
+    assert.equal((await request(app).post('/api/auth/register').send({})).status, 403);
+    assert.equal((await db.one(`SELECT count(*)::int n FROM sms_codes WHERE phone = '+221770001099'`)).n, 0);
+    assert.equal((await request(app).post('/api/auth/login').send({ phone: '770001001', password: 'motdepasse1' })).status, 200);
+  } finally { delete process.env.INSCRIPTIONS_FERMEES; }
+});

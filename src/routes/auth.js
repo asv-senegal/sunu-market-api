@@ -12,6 +12,10 @@ import { audit } from '../lib/audit.js';
 
 // Code SMS exigé à l'inscription (désactivable en développement avec OTP_REQUIRED=false)
 const otpRequired = () => process.env.OTP_REQUIRED !== 'false';
+// Inscriptions fermées par INSCRIPTIONS_FERMEES=1 (avant l'ouverture publique) : aucun numéro n'est enregistré
+const refuseIfClosed = () => {
+  if (process.env.INSCRIPTIONS_FERMEES === '1') throw new HttpError(403, 'Les inscriptions ne sont pas encore ouvertes.', 'registration_closed');
+};
 const hashCode = (phone, code) => crypto.createHash('sha256').update(`${phone}:${code}:${process.env.JWT_SECRET || ''}`).digest('hex');
 
 async function checkCode(phone, purpose, code) {
@@ -44,6 +48,7 @@ const otpLimiter = rateLimit({ windowMs: 15 * 60 * 1000, limit: 5, standardHeade
 // Envoi d'un code à 6 chiffres, valable 10 minutes, 5 essais maximum
 r.post('/otp', otpLimiter, async (req, res) => {
   const b = z.object({ phone, purpose: z.enum(['register', 'login', 'reset']) }).parse(req.body);
+  if (b.purpose === 'register') refuseIfClosed();
   const exists = await db.one('SELECT 1 FROM users WHERE phone = $1', [b.phone]);
   if (b.purpose === 'register' && exists) throw bad('Ce numéro est déjà utilisé.', 'phone_taken');
   if (b.purpose !== 'register' && !exists) return res.json({ sent: true }); // ne révèle pas l'existence du compte
@@ -68,6 +73,7 @@ r.post('/login-otp', limiter, async (req, res) => {
 
 // Étape 1 de l'inscription. Le compte reste inactif tant que la vérification n'est pas validée.
 r.post('/register', limiter, async (req, res) => {
+  refuseIfClosed();
   const b = z.object({
     firstName: z.string().trim().min(2).max(60),
     lastName: z.string().trim().min(2).max(60),
