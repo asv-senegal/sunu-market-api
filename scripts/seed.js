@@ -73,7 +73,7 @@ if (demo) {
     const s = await db.one(
       `INSERT INTO shops (owner_id, slug, name, description, quarter, universe, banner) VALUES ($1,$2,$3,$4,$5,$6,$7)
        ON CONFLICT (owner_id) DO UPDATE SET name = EXCLUDED.name RETURNING id`,
-      [ids[owner], slugify(name), name, desc, q, cat.id, `/demo/${banner}.jpg`],
+      [ids[owner], slugify(name), name, desc, q, cat.id, `/photos/${banner}.webp`],
     );
     shopIds[owner] = s.id;
     // Crédits Tsena IA de l'essai (barème proposé : 500 crédits)
@@ -115,7 +115,7 @@ if (demo) {
         [shopIds[owner], await sub(cat, s), title, `${title}. Remise en main propre à Dakar ou livraison à convenir via Tsena Chat.`, price, cond,
           featured ? new Date(Date.now() + 7 * 864e5) : null],
       );
-      await db.query('INSERT INTO listing_photos (listing_id, url, position) VALUES ($1,$2,0)', [l.id, `/demo/${img}.jpg`]);
+      await db.query('INSERT INTO listing_photos (listing_id, url, position) VALUES ($1,$2,0)', [l.id, `/photos/${img}.webp`]);
     }
   }
   console.log(`données de démonstration chargées (mot de passe des comptes fictifs : ${pass})`);
