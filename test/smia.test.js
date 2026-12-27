@@ -6,6 +6,7 @@ import assert from 'node:assert/strict';
 import http from 'node:http';
 import { execSync } from 'node:child_process';
 import request from 'supertest';
+import { contenu } from '../scripts/mock-anthropic.js';
 
 process.env.STORAGE_DIR = '/tmp/tsena-test-storage';
 const calls = [];
@@ -17,27 +18,7 @@ const mock = http.createServer((req, res) => {
     calls.push(b);
     assert.equal(req.headers['anthropic-version'], '2023-06-01');
     assert.equal(req.headers['x-api-key'], 'cle-de-test');
-    const names = (b.tools || []).map((t) => t.name);
-    const lastUser = JSON.stringify(b.messages.at(-1).content);
-    let content;
-    if (names.includes('ecrire_annonce')) {
-      content = [{ type: 'tool_use', id: 't1', name: 'ecrire_annonce', input: { title: 'Smartphone Android 128 Go', description: 'Téléphone en très bon état, batterie testée.' } }];
-    } else if (names.includes('resultat')) {
-      content = [{ type: 'tool_use', id: 't1', name: 'resultat', input: lastUser.includes('guérit') ? { verdict: 'a_verifier', motifs: ['Allégation médicale'] } : { verdict: 'ok' } }];
-    } else if (names.includes('transmettre_au_commercant')) {
-      const orders = JSON.parse(b.system.match(/Commandes en cours dans cette conversation : (\[.*?\])\n/s)[1]);
-      if (lastUser.includes('remise')) {
-        content = [{ type: 'text', text: 'Je transmets votre demande de remise au commerçant.' },
-          { type: 'tool_use', id: 't2', name: 'transmettre_au_commercant', input: { type: 'remise', resume: 'L’acheteur demande 10 % de remise.' } }];
-      } else {
-        content = [{ type: 'text', text: 'Bonjour, l’article est disponible. Je confirme votre commande.' },
-          ...orders.filter((o) => o.status === 'new').map((o) => ({ type: 'tool_use', id: `a-${o.id}`, name: 'accepter_commande', input: { order_id: o.id } }))];
-      }
-    } else if (names.includes('proposer_action')) {
-      const id = b.system.match(/"id":"([0-9a-f-]{36})"/)[1];
-      content = [{ type: 'text', text: 'Votre titre peut être plus précis.' },
-        { type: 'tool_use', id: 't3', name: 'proposer_action', input: { kind: 'listing_update', listing_id: id, summary: 'Titre plus précis', title: 'Smartphone Android 128 Go, garanti entre membres' } }];
-    } else content = [{ type: 'text', text: 'ok' }];
+    const content = contenu(b);
     res.writeHead(200, { 'content-type': 'application/json' });
     res.end(JSON.stringify({ id: 'msg_test', type: 'message', role: 'assistant', model: b.model, content, stop_reason: 'end_turn', usage: { input_tokens: 1500, output_tokens: 300 } }));
   });
@@ -88,23 +69,19 @@ test('rédaction d’annonce facturée au token', async () => {
   assert.equal(calls.at(-1).model, 'claude-haiku-5-5');
 });
 
-test('Tsena IA Commandes : acceptation dans les limites, transmission des remises', async () => {
-  assert.equal((await as(seller).patch('/api/me/smia').send({ chatbot_enabled: true, chatbot_mode: 'always', max_order_fcfa: 50000 })).status, 200);
+test('Tsena IA Commandes : répond pour 10 crédits, n’accepte jamais une vente, transmet les remises', async () => {
+  assert.equal((await as(seller).patch('/api/me/smia').send({ chatbot_enabled: true, chatbot_mode: 'always' })).status, 200);
   const l = await db.one(`SELECT l.id FROM listings l JOIN shops sh ON sh.id = l.shop_id WHERE sh.owner_id = $1 AND l.price_fcfa = 32000`, [sellerId]);
+  const avant = (await as(seller).get('/api/me/smia')).body.balance;
   const o = await as(buyer).post('/api/orders').send({ listingId: l.id, deliveryMode: 'hand', payMethod: 'cash' });
   assert.equal(o.status, 201);
   await smia.idle();
-  assert.equal((await db.one('SELECT status FROM orders WHERE id = $1', [o.body.order.id])).status, 'accepted');
+  assert.equal((await db.one('SELECT status FROM orders WHERE id = $1', [o.body.order.id])).status, 'new', 'votre accord avant chaque vente : toujours');
+  assert.equal((await as(seller).get('/api/me/smia')).body.balance, avant - 10, 'une réponse coûte 10 crédits');
   const thread = await as(buyer).get(`/api/conversations/${o.body.order.conversation_id}`);
   assert.ok(thread.body.messages.some((m) => m.kind === 'ai'));
   assert.equal(thread.body.conversation.smiaActive, true);
-  // Une commande au-dessus du plafond n'est jamais acceptée seule
-  const big = await db.one(`SELECT l.id FROM listings l JOIN shops sh ON sh.id = l.shop_id WHERE sh.owner_id = $1 AND l.price_fcfa = 120000`, [sellerId]);
-  const o2 = await as(buyer).post('/api/orders').send({ listingId: big.id, deliveryMode: 'hand', payMethod: 'cash' });
-  await smia.idle();
-  assert.equal((await db.one('SELECT status FROM orders WHERE id = $1', [o2.body.order.id])).status, 'new');
-  assert.ok(await db.one(`SELECT 1 FROM ai_actions WHERE kind = 'accept_order' AND status = 'blocked'`));
-  // Demande de remise : transmise, en attente de l'accord du commerçant
+  // Demande de remise sans prix minimum : transmise, en attente de l'accord du commerçant
   await as(buyer).post(`/api/conversations/${o.body.order.conversation_id}/messages`).send({ body: 'Vous pouvez faire une remise ?' });
   await smia.idle();
   const pending = (await as(seller).get('/api/me/smia')).body.pending;

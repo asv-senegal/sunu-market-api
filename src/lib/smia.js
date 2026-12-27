@@ -1,19 +1,17 @@
 // Tsena IA : client de l'API Anthropic (Messages), facturation au token en crédits, garde-fous.
 // La clé ANTHROPIC_API_KEY reste côté serveur. Chaque commerçant paie ses propres crédits ;
-// la modération et le pré-contrôle d'identité sont payés par la plateforme.
-import fs from 'node:fs/promises';
+// la modération est payée par la plateforme. Aucune pièce d'identité n'est envoyée au modèle.
 import { db } from '../db.js';
 import { settings } from './settings.js';
 import { country, devise, montant, nomPays, settingsOf } from './pays.js';
 import { balance, move, usedToday, pricing, costOf, estimate, insufficient } from './credits.js';
 import { HttpError } from './http.js';
-import { audit, notify } from './audit.js';
 
 const API = () => process.env.ANTHROPIC_BASE_URL || 'https://api.anthropic.com';
 const pending = new Set();
 // Permet aux tests d'attendre la fin des traitements en arrière-plan
 export const idle = () => Promise.allSettled([...pending]);
-const background = (p) => { pending.add(p); p.catch((e) => console.error('[Tsena IA]', e.message)).finally(() => pending.delete(p)); };
+export const background = (p) => { pending.add(p); p.catch((e) => console.error('[Tsena IA]', e.message)).finally(() => pending.delete(p)); };
 
 export async function aiSettings(userId) {
   return (await db.one('SELECT * FROM ai_settings WHERE user_id = $1', [userId]))
@@ -29,20 +27,21 @@ const truncated = () => new HttpError(502, 'La réponse de Tsena IA a été inte
 // Appel unique au modèle, avec contrôle du solde, du plafond quotidien et journalisation du coût réel.
 // Claude Haiku 5.5 réfléchit avant de répondre et cette réflexion compte dans max_tokens :
 // l'effort « low » la garde courte (paramètre smia_effort ; vide = ne pas l'envoyer, pour un modèle qui ne le gère pas).
+// « flat » : prix fixe en crédits (recherche, négociation, réponse), débité seulement si la réponse est utilisable.
 // Un appel qui force un outil (toolChoice) répond directement, sans réflexion.
-export async function callClaude({ userId = null, feature, system, messages, tools, toolChoice, maxTokens = 1200 }) {
+export async function callClaude({ userId = null, feature, system, messages, tools, toolChoice, maxTokens = 1200, flat = null }) {
   const s = await settings();
   if (!s.smia_enabled) throw unavailable('Tsena IA est temporairement coupé par l’administration.');
   if (!process.env.ANTHROPIC_API_KEY) throw unavailable('Tsena IA n’est pas encore configuré sur ce serveur.');
   const p = await pricing();
   const chars = JSON.stringify([system, messages, tools || []]).length;
-  const reserve = estimate(chars, maxTokens, p);
+  const reserve = flat ?? estimate(chars, maxTokens, p);
   if (userId) {
     const st = await aiSettings(userId);
     if (!st.enabled) throw new HttpError(403, 'Vous avez coupé Tsena IA. Réactivez-le dans l’Assistant Tsena IA.', 'smia_off');
     const [bal, today] = await Promise.all([balance(userId), usedToday(userId)]);
     if (bal < reserve) throw insufficient(reserve, bal);
-    if (today + reserve > st.daily_credit_cap) throw new HttpError(429, `Limite quotidienne de ${st.daily_credit_cap} crédits atteinte. Modifiez-la dans l’Assistant Tsena IA.`, 'daily_cap');
+    if (reserve > 0 && today + reserve > st.daily_credit_cap) throw new HttpError(429, `Limite quotidienne de ${st.daily_credit_cap} crédits atteinte. Modifiez-la dans l’Assistant Tsena IA.`, 'daily_cap');
   }
   const model = s.smia_model || 'claude-haiku-5-5';
   const effort = s.smia_effort === undefined ? 'low' : s.smia_effort;
@@ -68,7 +67,7 @@ export async function callClaude({ userId = null, feature, system, messages, too
   const usage = d?.usage || {};
   // Le coût réel facturé par Anthropic est toujours journalisé ; le commerçant n'est débité que pour une réponse utilisable
   const { usd, credits } = d?.usage ? costOf(usage, p) : { usd: 0, credits: 0 };
-  const charged = userId && !error ? credits : 0;
+  const charged = userId && !error ? flat ?? credits : 0;
   const logCall = (t) => t.one(
     `INSERT INTO ai_calls (user_id, feature, model, input_tokens, output_tokens, cache_read_tokens, cache_write_tokens, cost_usd, credits, ok, error)
      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) RETURNING id`,
@@ -90,13 +89,13 @@ export async function callClaude({ userId = null, feature, system, messages, too
 }
 
 // Pays et langue du membre : chaque marché a sa monnaie, sa ville et sa langue
-const memberContext = async (userId) => {
+export const memberContext = async (userId) => {
   const u = await db.one('SELECT country, language, city FROM users WHERE id = $1', [userId]);
   const pays = await country(u.country);
   return { pays, lieu: `${u.city}, ${nomPays(pays)}`, langue: u.language };
 };
-const LANGUE = { fr: 'en français simple et chaleureux', en: 'en anglais simple et chaleureux' };
-const style = (pays, langue) => `Réponds toujours ${LANGUE[langue] || langue}. Montants en ${devise(pays)} avec espace des milliers (ex. ${montant(2500, pays)}). N’invente jamais de prix, de stock, de délai ni de promesse.`;
+export const LANGUE = { fr: 'en français simple et chaleureux', en: 'en anglais simple et chaleureux' };
+export const style = (pays, langue) => `Réponds toujours ${LANGUE[langue] || langue}. Montants en ${devise(pays)} avec espace des milliers (ex. ${montant(2500, pays)}). N’invente jamais de prix, de stock, de délai ni de promesse.`;
 
 // ---------- Rédaction d'annonce (P22) ----------
 const LISTING_TOOL = {
@@ -183,88 +182,6 @@ Données de la boutique « ${shop?.name || 'non créée'} » : ${JSON.stringify(
   return { credits: r.credits, proposals };
 }
 
-// ---------- Tsena IA Commandes : réponses automatiques dans Tsena Chat (P24) ----------
-export function triggerChatbot(conversationId) { background(runChatbot(conversationId)); }
-
-async function runChatbot(conversationId) {
-  const s = await settings();
-  if (!s.smia_enabled || !s.smia_chatbot_enabled || !process.env.ANTHROPIC_API_KEY) return;
-  const c = await db.one(`SELECT c.*, u.last_seen_at seller_seen, u.first_name seller_first FROM conversations c JOIN users u ON u.id = c.seller_id WHERE c.id = $1`, [conversationId]);
-  if (!c) return;
-  const st = await aiSettings(c.seller_id);
-  if (!st.enabled || !st.chatbot_enabled) return;
-  if (st.chatbot_mode === 'offline' && c.seller_seen && Date.now() - new Date(c.seller_seen).getTime() < 3 * 60_000) return;
-  const last = await db.one('SELECT * FROM messages WHERE conversation_id = $1 ORDER BY created_at DESC LIMIT 1', [c.id]);
-  if (!last || last.sender_id !== c.buyer_id) return; // ne répond qu'au dernier message de l'acheteur
-  const bal = await balance(c.seller_id);
-  if (bal < st.min_balance_stop) {
-    const recent = await db.one(`SELECT 1 FROM notifications WHERE user_id = $1 AND kind = 'smia_low' AND created_at > now() - interval '24 hours'`, [c.seller_id]);
-    if (!recent) await notify(c.seller_id, 'smia_low', 'Tsena IA En Pause : Solde Bas', `Votre solde (${bal} crédits) est sous votre seuil de ${st.min_balance_stop}. Rechargez pour réactiver les réponses automatiques.`, '/ma-boutique/tsena-ia/recharger');
-    return;
-  }
-  const info = await db.one(
-    `SELECT l.id, l.title, l.price_fcfa, l.stock, l.condition, l.delivery, l.pay_methods, l.status, l.description, sh.name shop, sh.quarter
-     FROM conversations c JOIN listings l ON l.id = c.listing_id JOIN shops sh ON sh.id = l.shop_id WHERE c.id = $1`, [c.id]);
-  const { pays, lieu } = await memberContext(c.seller_id);
-  const orders = await db.many(`SELECT id, ref, status, quantity, total_fcfa, pay_method, delivery_mode FROM orders WHERE conversation_id = $1 AND status IN ('new','accepted','scheduled')`, [c.id]);
-  const hist = (await db.many('SELECT sender_id, kind, body FROM messages WHERE conversation_id = $1 ORDER BY created_at DESC LIMIT 12', [c.id])).reverse();
-  const maxOrder = Math.min(st.max_order_fcfa, Number(s.smia_max_order_fcfa) || st.max_order_fcfa);
-  const tools = [];
-  if (st.perm_accept) tools.push({ name: 'accepter_commande', description: `Accepte une commande au prix affiché si le stock suffit et si le total ne dépasse pas ${montant(maxOrder, pays)}.`, input_schema: { type: 'object', properties: { order_id: { type: 'string' } }, required: ['order_id'] } });
-  if (st.perm_meeting) tools.push({ name: 'proposer_rendez_vous', description: 'Propose un lieu et une heure de remise, uniquement dans les créneaux et lieux du commerçant.', input_schema: { type: 'object', properties: { lieu: { type: 'string' }, quand: { type: 'string' } }, required: ['lieu', 'quand'] } });
-  tools.push({ name: 'transmettre_au_commercant', description: 'Transmet au commerçant toute demande que tu ne peux pas traiter seul : remise, changement de prix, annulation, réclamation, question hors annonce.', input_schema: { type: 'object', properties: { type: { type: 'string', enum: ['remise', 'annulation', 'reclamation', 'autre'] }, resume: { type: 'string' } }, required: ['type', 'resume'] } });
-  const transcript = hist.map((m) => `${m.sender_id === c.buyer_id ? 'Acheteur' : m.sender_id ? 'Commerçant' : 'Système'} : ${m.body}`).join('\n');
-  let r;
-  try {
-    r = await callClaude({
-      userId: c.seller_id, feature: 'chatbot', maxTokens: 1000, tools,
-      system: `Tu es Tsena IA, l’assistant de la boutique « ${info?.shop} » sur Tsena Market (${lieu}). Tu réponds dans Tsena Chat à la place du commerçant ${c.seller_first}, qui est absent. ${style(pays, 'dans la langue du dernier message de l’acheteur, français ou anglais, avec des mots simples et chaleureux')}
-Règles strictes : utilise uniquement les informations de l’annonce ci-dessous ; ne négocie jamais le prix, n’accorde aucune remise, n’annule rien, ne promets aucun remboursement (Tsena Market n’encaisse pas les paiements, ils se font directement à la remise) ; transmets ces demandes au commerçant. Conseille de payer à la remise après vérification. Réponse courte (3 phrases maximum).
-${st.perm_answer ? '' : 'Tu ne réponds pas aux questions : transmets-les au commerçant et indique à l’acheteur qu’il sera recontacté.'}
-Annonce : ${JSON.stringify(info)}
-Commandes en cours dans cette conversation : ${JSON.stringify(orders)}
-Créneaux et lieux de remise du commerçant : ${st.meeting_info || 'non précisés : propose de convenir du lieu avec le commerçant'}`,
-      messages: [{ role: 'user', content: `Conversation :\n${transcript}\n\nRédige la réponse de Tsena IA au dernier message de l’acheteur, et utilise les outils si nécessaire.` }],
-    });
-  } catch (e) {
-    if (e.code === 'credits_insufficient' || e.code === 'daily_cap') await notify(c.seller_id, 'smia_low', 'Tsena IA En Pause', e.message, '/ma-boutique/tsena-ia');
-    return;
-  }
-  const share = Math.max(1, Math.round(r.credits / Math.max(1, r.tools.length + 1)));
-  await db.tx(async (t) => {
-    for (const tu of r.tools) {
-      const i = tu.input || {};
-      if (tu.name === 'accepter_commande') {
-        const o = orders.find((x) => x.id === i.order_id) && await t.one('SELECT o.*, l.stock FROM orders o LEFT JOIN listings l ON l.id = o.listing_id WHERE o.id = $1 FOR UPDATE OF o', [i.order_id]);
-        const ok = o && o.status === 'new' && o.total_fcfa <= maxOrder && (o.stock ?? 0) >= o.quantity;
-        if (ok) {
-          await t.query(`UPDATE orders SET status = 'accepted', updated_at = now() WHERE id = $1`, [o.id]);
-          await t.query(`INSERT INTO messages (conversation_id, sender_id, kind, body, order_id) VALUES ($1,NULL,'system',$2,$3)`, [c.id, `Commande ${o.ref} acceptée par Tsena IA, dans les limites fixées par le commerçant.`, o.id]);
-          await notify(c.buyer_id, 'order', `Commande ${o.ref}`, 'Commande acceptée.', `/commandes/${o.id}`, t);
-          await notify(c.seller_id, 'smia', 'Tsena IA A Accepté Une Commande', `${o.ref} au prix affiché (${montant(o.total_fcfa, pays)}).`, '/ma-boutique/commandes', t);
-        } else if (o) {
-          await notify(c.seller_id, 'smia', 'Commande À Valider', `Tsena IA n’a pas pu accepter ${o.ref} seul (limite, stock ou état). Votre accord est requis.`, '/ma-boutique/commandes', t);
-        }
-        await t.query(`INSERT INTO ai_actions (user_id, source, kind, status, summary, payload, credits, conversation_id, order_id) VALUES ($1,'chatbot','accept_order',$2,$3,$4,$5,$6,$7)`,
-          [c.seller_id, ok ? 'done' : 'blocked', ok ? `Commande ${o.ref} acceptée, stock vérifié` : `Acceptation bloquée (limite ou stock), transmise à vous`, i, share, c.id, o?.id || null]);
-      } else if (tu.name === 'proposer_rendez_vous') {
-        await t.query(`INSERT INTO ai_actions (user_id, source, kind, status, summary, payload, credits, conversation_id) VALUES ($1,'chatbot','propose_meeting','done',$2,$3,$4,$5)`,
-          [c.seller_id, `Rendez-vous proposé : ${i.lieu}, ${i.quand}`, i, share, c.id]);
-      } else if (tu.name === 'transmettre_au_commercant') {
-        await t.query(`INSERT INTO ai_actions (user_id, source, kind, status, summary, payload, credits, conversation_id) VALUES ($1,'chatbot',$2,'pending',$3,$4,$5,$6)`,
-          [c.seller_id, `${i.type}_request`, `Demande transmise (${i.type}) : ${String(i.resume).slice(0, 200)}`, i, share, c.id]);
-        await notify(c.seller_id, 'smia', 'Votre Accord Est Requis', String(i.resume).slice(0, 140), `/messages/${c.id}`, t);
-      }
-    }
-    if (r.text) {
-      await t.query(`INSERT INTO messages (conversation_id, sender_id, kind, body) VALUES ($1,$2,'ai',$3)`, [c.id, c.seller_id, r.text.slice(0, 1500)]);
-      await t.query('UPDATE conversations SET last_message_at = now() WHERE id = $1', [c.id]);
-      await t.query(`INSERT INTO ai_actions (user_id, source, kind, status, summary, credits, conversation_id) VALUES ($1,'chatbot','reply','done',$2,$3,$4)`,
-        [c.seller_id, `Réponse : ${r.text.slice(0, 120)}`, r.tools.length ? 0 : r.credits, c.id]);
-    }
-  });
-}
-
 // ---------- Modération du catalogue (payée par la plateforme) ----------
 export function triggerModeration(listingId) { background(moderate(listingId)); }
 async function moderate(listingId) {
@@ -285,27 +202,4 @@ async function moderate(listingId) {
     await db.query(`INSERT INTO ai_actions (user_id, source, kind, status, summary, payload, listing_id) VALUES (NULL,'moderation','listing_check','flagged',$1,$2,$3)`,
       [`« ${l.title} » : ${(v.motifs || []).join(', ') || 'à vérifier'}`, v, l.id]);
   }
-}
-
-// ---------- Pré-contrôle des pièces (avis seulement, payé par la plateforme) ----------
-// Vérifie la lisibilité et la présence d'un visage. Aucune comparaison biométrique : la décision reste humaine.
-export function triggerKycPrecheck(verificationId) { background(kycPrecheck(verificationId)); }
-async function kycPrecheck(id) {
-  const s = await settings();
-  if (!s.smia_enabled || !s.smia_kyc_precheck_enabled || !process.env.ANTHROPIC_API_KEY) return;
-  const v = await db.one('SELECT * FROM verifications WHERE id = $1', [id]);
-  if (!v?.doc_file || !v?.selfie_file) return;
-  const img = async (p) => ({ type: 'image', source: { type: 'base64', media_type: p.endsWith('.png') ? 'image/png' : p.endsWith('.webp') ? 'image/webp' : 'image/jpeg', data: (await fs.readFile(p)).toString('base64') } });
-  const r = await callClaude({
-    feature: 'kyc_precheck', maxTokens: 400, toolChoice: { type: 'tool', name: 'avis' },
-    tools: [{ name: 'avis', description: 'Avis de pré-contrôle', input_schema: { type: 'object', properties: {
-      document_lisible: { type: 'boolean' }, type_document: { type: 'string' }, selfie_un_seul_visage: { type: 'boolean' }, problemes: { type: 'array', items: { type: 'string' } } }, required: ['document_lisible', 'selfie_un_seul_visage'] } }],
-    system: 'Tu fais un pré-contrôle de qualité pour un modérateur humain. Ne lis pas et ne recopie aucune donnée personnelle. Ne compare pas les visages. Indique seulement si la pièce semble lisible, son type apparent, et si le selfie montre un seul visage net.',
-    messages: [{ role: 'user', content: [await img(v.doc_file), await img(v.selfie_file), { type: 'text', text: 'Image 1 : pièce. Image 2 : selfie.' }] }],
-  });
-  const a = r.tools[0]?.input || {};
-  await db.query('UPDATE verifications SET ai_precheck = $2 WHERE id = $1', [id, a]);
-  await db.query(`INSERT INTO ai_actions (user_id, source, kind, status, summary, payload) VALUES (NULL,'kyc_precheck','precheck','advice',$1,$2)`,
-    [`Pré-contrôle : pièce ${a.document_lisible ? 'lisible' : 'à revoir'}, selfie ${a.selfie_un_seul_visage ? 'conforme' : 'à revoir'}`, a]);
-  await audit(null, 'verification.precheck', `verification:${id}`, { advisory: true });
 }

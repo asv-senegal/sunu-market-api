@@ -92,7 +92,7 @@ r.post('/register', limiter, async (req, res) => {
   const taken = await db.one('SELECT person_id, status FROM users WHERE phone = $1', [b.phone]);
   if (taken && !(from && taken.status === 'moved' && taken.person_id === from.person_id)) throw bad('Ce numéro est déjà utilisé.', 'phone_taken');
   if (from?.status === 'suspended') throw new HttpError(403, 'Votre compte est suspendu.', 'suspended');
-  if (from && await db.one(`SELECT 1 FROM users WHERE person_id = $1 AND country = $2 AND status <> 'moved'`, [from.person_id, req.pays.code])) throw bad('Vous avez déjà un compte dans ce pays.', 'account_exists');
+  if (from && await db.one(`SELECT 1 FROM users WHERE person_id = $1 AND country = $2 AND status NOT IN ('moved','deleted')`, [from.person_id, req.pays.code])) throw bad('Vous avez déjà un compte dans ce pays.', 'account_exists');
   if (otpRequired()) await checkCode(b.phone, 'register', b.code);
   const hash = await bcrypt.hash(b.password, 10);
   const u = from
@@ -110,7 +110,7 @@ r.post('/reset-password', limiter, async (req, res) => {
   const b = z.object({ phone: phoneOf(req), code: z.string().regex(/^\d{6}$/, 'Le code compte 6 chiffres.'), password: z.string().min(8, 'Au moins 8 caractères.').max(100) }).parse(req.body);
   await checkCode(b.phone, 'reset', b.code);
   const u = await db.one(`UPDATE users SET password_hash = $2, password_changed_at = now(), phone_verified_at = coalesce(phone_verified_at, now()), updated_at = now()
-    WHERE phone = $1 AND status <> 'moved' RETURNING *`, [b.phone, await bcrypt.hash(b.password, 10)]);
+    WHERE phone = $1 AND status NOT IN ('moved','deleted') RETURNING *`, [b.phone, await bcrypt.hash(b.password, 10)]);
   if (!u) throw new HttpError(400, 'Code expiré ou incorrect.', 'otp_invalid');
   await audit(u.id, 'auth.password_reset', `user:${u.id}`, {});
   res.json({ token: signToken(u), user: publicUser(u) });

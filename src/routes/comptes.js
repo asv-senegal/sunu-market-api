@@ -20,7 +20,7 @@ r.get('/accounts', async (req, res) => res.json({ items: await accountsOf(req.us
 
 // Passer à un autre de ses comptes : la personne est la même, le mot de passe n'est pas redemandé
 r.post('/accounts/:country/open', async (req, res) => {
-  const u = await db.one(`SELECT * FROM users WHERE person_id = $1 AND country = $2 AND status <> 'moved'`, [req.user.person_id, String(req.params.country).toUpperCase()]);
+  const u = await db.one(`SELECT * FROM users WHERE person_id = $1 AND country = $2 AND status NOT IN ('moved','deleted')`, [req.user.person_id, String(req.params.country).toUpperCase()]);
   if (!u) throw notFound('Vous n’avez pas de compte dans ce pays.');
   await audit(u.id, 'account.switched', `user:${u.id}`, { from: req.user.country, to: u.country });
   res.json({ token: signToken(u), user: publicUser(u) });

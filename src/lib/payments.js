@@ -142,7 +142,7 @@ export async function markPaid(paymentId, actorId) {
       await notify(p.user_id, 'subscription', 'Abonnement Activé', `Votre abonnement annuel est actif. ${pr.subscriptionCredits} crédits Tsena IA ont été ajoutés.`, '/ma-boutique/abonnement', t);
     } else if (p.purpose === 'credits') {
       await move(t, p.user_id, p.credits, 'recharge', { note: `Recharge ${p.ref}`, paymentId: p.id });
-      await notify(p.user_id, 'smia', 'Crédits Tsena IA Rechargés', `${p.credits.toLocaleString('fr-FR')} crédits ajoutés à votre solde.`, '/ma-boutique/tsena-ia', t);
+      await notify(p.user_id, 'smia', 'Crédits Tsena IA Rechargés', `${p.credits.toLocaleString('fr-FR')} crédits ajoutés à votre solde.`, '/compte/credits', t);
     } else {
       const pr = await t.one(`UPDATE promotions SET status = 'active', starts_at = now(), ends_at = now() + make_interval(days => days) WHERE id = $1 RETURNING *`, [p.purpose_id]);
       if (pr?.listing_id && pr.kind !== 'ad') await t.query('UPDATE listings SET featured_until = greatest(coalesce(featured_until, now()), $2) WHERE id = $1', [pr.listing_id, pr.ends_at]);

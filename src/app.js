@@ -13,6 +13,7 @@ import catalog from './routes/catalog.js';
 import seller from './routes/seller.js';
 import social from './routes/social.js';
 import admin from './routes/admin.js';
+import ia from './routes/ia.js';
 import smia from './routes/smia.js';
 import payments, { waveWebhook, orangeWebhook } from './routes/payments.js';
 
@@ -34,6 +35,7 @@ export function createApp() {
   api.use(loadUser);
   api.use('/auth', auth);
   api.use('/me/smia', smia);
+  api.use('/me/ia', ia);      // missions, négociations, prix minimums
   api.use('/payments', payments);
   api.use('/me', me);
   api.use('/me', comptes);  // /me/accounts, /me/move

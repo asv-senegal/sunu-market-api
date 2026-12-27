@@ -34,7 +34,9 @@ npm run dev               # http://localhost:4000
 - **Vérification obligatoire** (pièce et selfie) avant toute action. Les images sont supprimées dès la décision (loi n° 2008-12).
 - **Paiement direct entre membres**, échanges et commandes dans Tsena Chat. L'API n'encaisse que les services : abonnement, crédits Tsena IA, mise en avant, campagnes, publicité.
 - **Abonnement réservé aux boutiques** : 14 jours d'essai, puis 2 500 FCFA par an.
-- **Tsena IA** facturé au token. 1 crédit = 0,0001 $ de coût réel. Barème proposé : 4 000 crédits pour 1 000 FCFA, plus 1 % de commission sur la recharge [à valider]. Garde-fous : solde, plafond quotidien, seuil d'arrêt, coupure individuelle et générale, journal. Les actions sensibles restent soumises à l'accord du commerçant.
+- **Tsena IA** pour chaque membre : recherche 20 crédits, négociation 60 (acheteur), réponse 10 (vendeur) ; l'assistant et la rédaction d'annonces sont comptés à l'usage. 4 000 crédits pour 1 000 FCFA, plus 1 % de commission. Le prix de chaque offre est calculé par des règles (`src/lib/regles-prix.js`), le budget et le prix minimum ne sont jamais envoyés à l'autre membre ni au modèle, et une commande naît seulement de l'accord des deux membres.
+- **Identité** : contrôle humain par défaut. Le contrôle automatique (Didit) demande `DIDIT_API_KEY`, `EMPREINTE_SECRET` et le réglage `identity_auto_enabled`, après la réponse de la CDP.
+- **Dépenses** (`src/lib/depenses.js`) : plafond de 200 000 FCFA par mois, alertes à 80 % et 100 %. **Conservation** (`src/lib/conservation.js`) : suppression quotidienne des données arrivées à leur terme.
 - **Idempotence** (`src/lib/idempotency.js`) : paiements, commandes, messages Tsena Chat et Tsena IA acceptent l'en-tête `Idempotency-Key`. Une demande renvoyée (double clic, nouvel essai réseau) renvoie la première réponse au lieu de recréer ; même clé avec un autre contenu : 422 ; demande encore en cours : 409 `request_in_progress`. Clés conservées 24 h. Une référence de transaction déclarée ne sert qu'à un seul paiement (index unique).
 - **Journal d'audit** en ajout seul, empreintes chaînées (`GET /api/admin/audit/verify`).
 
