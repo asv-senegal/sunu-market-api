@@ -196,6 +196,7 @@ test('un pays hors zone FCFA ne s’ouvre qu’avec son taux et tous ses tarifs'
   const r = await patch('GN', { state: 'open', timezone: 'Africa/Conakry', fcfaRate: 15, prices });
   assert.equal(r.status, 200, JSON.stringify(r.body));
   const pub = (await get('/api/countries')).body;
+  assert.ok(Object.hasOwn(pub.items.find((c) => c.code === 'SN').tarifs, 'abonnement'), 'tarifs annoncés aux visiteurs');
   assert.ok(JSON.stringify(pub).includes('"GN"'));
   assert.equal((await patch('GN', { prices: { [list.priceKeys[0]]: null } })).status, 400, 'un pays ouvert garde ses tarifs');
   assert.equal((await patch('GN', { state: 'soon' })).status, 200);

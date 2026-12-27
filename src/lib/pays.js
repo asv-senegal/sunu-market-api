@@ -51,6 +51,13 @@ export function missingToOpen(c) {
   return out;
 }
 
+/** Tarifs annoncés aux visiteurs, dans la monnaie du pays (null : pas encore réglé). */
+export async function tarifsPublics(c) {
+  const p = await settingsOf(c);
+  return { abonnement: p.subscription_annual_fcfa ?? null, miseEnAvant: p.featured_price_per_day_fcfa ?? null, campagne: p.campaign_price_per_day_fcfa ?? null,
+    publicite: p.ad_price_per_day_fcfa ?? null, credits: p.smia_credits_per_1000_fcfa ?? null, essai: p.trial_days ?? null };
+}
+
 /** Ce que le site et les visiteurs peuvent lire d’un pays. */
 export const publicCountry = (c) => ({
   code: c.code, name: c.name_fr, nameEn: c.name_en, currency: c.currency, decimals: c.decimals, dialCode: c.dial_code,

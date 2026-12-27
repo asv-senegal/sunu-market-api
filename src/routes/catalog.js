@@ -8,14 +8,14 @@ import { VISIBLE, currentSubscription, sellerRating, PROMO } from '../lib/shop.j
 import { optimize } from '../lib/images.js';
 import { receivedAs, summary } from '../lib/reviews.js';
 import { triggerModeration } from '../lib/smia.js';
-import { countries, publicCountry } from '../lib/pays.js';
+import { countries, publicCountry, tarifsPublics } from '../lib/pays.js';
 
 const r = Router();
 
 // ---------- Pays ----------
 r.get('/countries', async (req, res) => {
   const all = [...(await countries()).values()];
-  res.json({ current: publicCountry(req.pays), away: !!req.ailleurs, items: all.map(publicCountry),
+  res.json({ current: publicCountry(req.pays), away: !!req.ailleurs, items: await Promise.all(all.map(async (c) => ({ ...publicCountry(c), tarifs: await tarifsPublics(c) }))),
     registrations: process.env.INSCRIPTIONS_FERMEES === '1' || req.pays.state !== 'open' ? 'closed' : 'open' });
 });
 
